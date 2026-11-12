@@ -44,11 +44,11 @@ class PortalStudentSyncService {
     7: StudentField('stateOfOrigin', 'State of Origin', 'text'),
     8: StudentField('lga', 'LGA', 'text'),
     9: StudentField('address', 'Home Address', 'long', required: true),
-    10: StudentField('parentName', 'Parent / Guardian Name', 'text', required: true, review: true),
-    11: StudentField('parentPhone', 'Parent Phone', 'phone', required: true, review: true),
+    10: StudentField('parentName', 'Parent / Guardian Name', 'text', required: true, review: true, family: true),
+    11: StudentField('parentPhone', 'Parent Phone', 'phone', required: true, review: true, family: true),
     23: StudentField('parentPhone2', 'Parent Phone 2', 'phone', review: true, parentColumn: 'phoneNumber2'),
-    12: StudentField('parentEmail', 'Parent Email', 'email'),
-    13: StudentField('parentAddress', 'Parent Address', 'long'),
+    12: StudentField('parentEmail', 'Parent Email', 'email', family: true),
+    13: StudentField('parentAddress', 'Parent Address', 'long', family: true),
     24: StudentField('parentOccupation', 'Parent Occupation', 'text', parentColumn: 'occupation'),
     25: StudentField('parentOfficeAddress', 'Parent Office Address', 'long', parentColumn: 'officeAddress'),
     14: StudentField('genotype', 'Genotype', 'genotype'),
@@ -285,6 +285,9 @@ class PortalStudentSyncService {
         entry: e,
         status: status,
         note: note,
+        siblingNote: (f?.family ?? false) && status != SyncStatus.blocked && status != SyncStatus.same
+            ? siblingsNote(await studentSiblings(db, e.studentId))
+            : null,
         local: local,
         studentName: st == null ? 'Student #${e.studentId}' : '${st['surname'] ?? ''} ${st['firstName'] ?? ''}'.trim(),
         admissionNo: st?['admissionNo'] as String? ?? '',
@@ -382,6 +385,8 @@ class PortalStudentSyncService {
             final text = (e.value.text ?? '').trim();
             if (f.parentColumn != null) {
               await writeStudentParent(txn, e.studentId, f.parentColumn!, text.isEmpty ? null : text, now);
+            } else if (f.family) {
+              await writeFamilyDetail(txn, e.studentId, f.column, text.isEmpty ? null : text, now);
             } else {
               final values = <String, Object?>{
                 f.column: f.type == 'yesno' ? e.value.number!.round() : (text.isEmpty ? null : text),
@@ -517,7 +522,13 @@ class StudentField {
   /// The parents column this detail is kept in, or null for a students
   /// column. [column] is then only the portal's name for it.
   final String? parentColumn;
-  const StudentField(this.column, this.label, this.type, {this.required = false, this.review = false, this.parentColumn});
+
+  /// A parent detail every sibling shares (students with the same parent
+  /// phone): importing it updates the siblings and the family's parents row
+  /// too, as StudentEditScreen does on save.
+  final bool family;
+  const StudentField(this.column, this.label, this.type,
+      {this.required = false, this.review = false, this.parentColumn, this.family = false});
 }
 
 /// The student's parents row: the one whose phone 1 is the student's
@@ -566,6 +577,10 @@ class SyncRow {
   final PortalTeacherEntry entry;
   final SyncStatus status;
   final String? note;
+
+  /// For the admin only (never sent to the teacher): the siblings a family
+  /// detail also changes.
+  final String? siblingNote;
   final PortalValue? local;
   final String studentName;
   final String admissionNo;
@@ -576,6 +591,7 @@ class SyncRow {
     required this.entry,
     required this.status,
     this.note,
+    this.siblingNote,
     this.local,
     required this.studentName,
     required this.admissionNo,
@@ -593,4 +609,64 @@ class SyncApplyResult {
   final int reviewed;
   final String? ackError;
   const SyncApplyResult({required this.imported, required this.rejected, required this.keptLocal, this.reviewed = 0, this.ackError});
+}
+
+/// Student detail => the parents column holding the same value for the
+/// family (StudentEditScreen saves both).
+const Map<String, String> familyParentColumns = {
+  'parentName': 'parentName',
+  'parentPhone': 'phoneNumber',
+  'parentEmail': 'emailAddress',
+  'parentAddress': 'homeAddress',
+};
+
+/// The student's active siblings: other active students with the same
+/// parent phone, with their class and arm names. Empty without a parent phone.
+Future<List<Map<String, Object?>>> studentSiblings(DatabaseExecutor db, int studentId) async {
+  final s = await db.query('students', columns: ['parentPhone'], where: 'id = ?', whereArgs: [studentId], limit: 1);
+  final phone = s.isEmpty ? '' : (s.first['parentPhone'] as String? ?? '').trim();
+  if (phone.isEmpty) return const [];
+  return db.rawQuery('''
+    SELECT s.id, s.surname, s.firstName, c.name AS className, a.name AS armName
+      FROM students s
+      LEFT JOIN classes c ON c.id = s.classId
+      LEFT JOIN arms a ON a.id = s.armId
+     WHERE s.isActive = 1 AND s.id != ? AND TRIM(s.parentPhone) = ?
+     ORDER BY s.surname, s.firstName
+  ''', [studentId, phone]);
+}
+
+/// "Also updates 2 siblings: Ada Okafor (JSS 2 A), …" for the review screen,
+/// or null when the student has none.
+String? siblingsNote(List<Map<String, Object?>> sibs) {
+  if (sibs.isEmpty) return null;
+  final names = sibs.map((s) {
+    final name = '${s['surname'] ?? ''} ${s['firstName'] ?? ''}'.trim();
+    final cls = '${s['className'] ?? ''} ${s['armName'] ?? ''}'.trim();
+    return cls.isEmpty ? name : '$name ($cls)';
+  }).join(', ');
+  return 'Also updates ${sibs.length} sibling${sibs.length == 1 ? '' : 's'}: $names.';
+}
+
+/// Sets a [StudentField.family] detail on the student and every active
+/// sibling, and on the family's parents row, as StudentEditScreen does on
+/// save. A new parent phone that already belongs to another parents row
+/// leaves that row alone: the family then joins that parent.
+Future<void> writeFamilyDetail(DatabaseExecutor db, int studentId, String column, String? value, String now) async {
+  // Found by the old phone, before the student changes.
+  final parent = await studentParent(db, studentId);
+  final ids = [studentId, for (final s in await studentSiblings(db, studentId)) s['id'] as int];
+  await db.update('students', {column: value}, where: 'id IN (${List.filled(ids.length, '?').join(',')})', whereArgs: ids);
+
+  final pc = familyParentColumns[column];
+  if (parent == null || pc == null) return;
+  if (column == 'parentPhone') {
+    final phone = (value ?? '').trim();
+    if (phone.isEmpty) return;
+    final taken = await db.rawQuery('SELECT id FROM parents WHERE TRIM(phoneNumber) = ? AND id != ? LIMIT 1', [phone, parent['id']]);
+    if (taken.isNotEmpty) return;
+  }
+  // parentName and homeAddress are NOT NULL there.
+  final v = value ?? (pc == 'emailAddress' ? null : '');
+  await db.update('parents', {pc: v, 'updatedAt': now}, where: 'id = ?', whereArgs: [parent['id']]);
 }

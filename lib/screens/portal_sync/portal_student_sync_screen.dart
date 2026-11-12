@@ -632,6 +632,15 @@ class _CompareScreenState extends State<_CompareScreen> {
                       child: Text(r.note!,
                           style: TextStyle(fontSize: 12, color: r.status == SyncStatus.blocked ? Colors.red.shade700 : Colors.deepOrange.shade700)),
                     ),
+                  if (r.siblingNote != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Icon(Icons.people_alt, size: 14, color: Colors.indigo.shade700),
+                        const SizedBox(width: 4),
+                        Expanded(child: Text(r.siblingNote!, style: TextStyle(fontSize: 12, color: Colors.indigo.shade700))),
+                      ]),
+                    ),
                   const SizedBox(height: 6),
                   SegmentedButton<SyncDecision?>(
                     showSelectedIcon: false,

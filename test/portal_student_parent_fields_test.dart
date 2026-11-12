@@ -16,8 +16,10 @@ void main() {
 
   setUp(() async {
     db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-    await db.execute('''CREATE TABLE students (id INTEGER PRIMARY KEY, parentName TEXT, parentPhone TEXT,
-        parentEmail TEXT, parentAddress TEXT)''');
+    await db.execute('''CREATE TABLE students (id INTEGER PRIMARY KEY, surname TEXT, firstName TEXT, classId INTEGER,
+        armId INTEGER, isActive INTEGER DEFAULT 1, parentName TEXT, parentPhone TEXT, parentEmail TEXT, parentAddress TEXT)''');
+    await db.execute('CREATE TABLE classes (id INTEGER PRIMARY KEY, name TEXT)');
+    await db.execute('CREATE TABLE arms (id INTEGER PRIMARY KEY, name TEXT)');
     await db.execute('''CREATE TABLE parents (id INTEGER PRIMARY KEY AUTOINCREMENT, parentName TEXT NOT NULL,
         phoneNumber TEXT NOT NULL, phoneNumber2 TEXT, homeAddress TEXT NOT NULL, occupation TEXT,
         officeAddress TEXT, emailAddress TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)''');
@@ -64,5 +66,65 @@ void main() {
     await db.insert('students', {'id': 3, 'parentName': 'X', 'parentPhone': '  '});
     await writeStudentParent(db, 3, 'occupation', 'Farmer', now);
     expect(await db.query('parents'), isEmpty);
+  });
+
+  group('family details (parent name, phone, email, address)', () {
+    Future<void> family() async {
+      await db.insert('classes', {'id': 1, 'name': 'JSS 2'});
+      await db.insert('arms', {'id': 1, 'name': 'A'});
+      final kid = {'parentName': 'Mrs. Okafor', 'parentPhone': '0803', 'parentAddress': 'Ore', 'classId': 1, 'armId': 1};
+      await db.insert('students', {...kid, 'id': 1, 'surname': 'Okafor', 'firstName': 'Chi'});
+      await db.insert('students', {...kid, 'id': 2, 'surname': 'Okafor', 'firstName': 'Ada', 'parentPhone': ' 0803 '});
+      await db.insert('students', {...kid, 'id': 3, 'surname': 'Okafor', 'firstName': 'Old', 'isActive': 0});
+      await db.insert('students', {...kid, 'id': 4, 'surname': 'Bello', 'firstName': 'Tunde', 'parentPhone': '0900'});
+      await db.insert('parents', {'id': 7, 'parentName': 'Mrs. Okafor', 'phoneNumber': '0803', 'homeAddress': 'Ore', 'createdAt': now, 'updatedAt': now});
+    }
+
+    Future<String?> phoneOf(int id) async => (await db.query('students', where: 'id = ?', whereArgs: [id])).single['parentPhone'] as String?;
+
+    test('fields 10–13 are family details, the rest are not', () {
+      final f = PortalStudentSyncService.studentFields;
+      expect([10, 11, 12, 13].every((c) => f[c]!.family), isTrue);
+      expect(f.entries.where((e) => e.value.family).map((e) => e.key).toSet(), {10, 11, 12, 13});
+    });
+
+    test('lists active siblings only, for the admin note', () async {
+      await family();
+      final sibs = await studentSiblings(db, 1);
+      expect(sibs.map((s) => s['id']), [2]);
+      expect(siblingsNote(sibs), 'Also updates 1 sibling: Okafor Ada (JSS 2 A).');
+      expect(siblingsNote(await studentSiblings(db, 4)), isNull);
+    });
+
+    test('a new parent phone moves the siblings and the parents row together', () async {
+      await family();
+      await writeFamilyDetail(db, 1, 'parentPhone', '0811', '2026-11-12T11:00:00.000');
+      expect(await phoneOf(1), '0811');
+      expect(await phoneOf(2), '0811', reason: 'sibling stays a sibling');
+      expect(await phoneOf(3), '0803', reason: 'inactive students are left alone, as on the PC');
+      expect(await phoneOf(4), '0900');
+      final p = (await db.query('parents', where: 'id = 7')).single;
+      expect(p['phoneNumber'], '0811', reason: "the parent's portal login keeps both children");
+      expect(p['updatedAt'], '2026-11-12T11:00:00.000');
+    });
+
+    test("a phone that is another parent's leaves that parents row alone", () async {
+      await family();
+      await db.insert('parents', {'parentName': 'Mr. Bello', 'phoneNumber': '0900', 'homeAddress': 'Akure', 'createdAt': now, 'updatedAt': now});
+      await writeFamilyDetail(db, 1, 'parentPhone', '0900', now);
+      expect(await phoneOf(2), '0900');
+      expect((await db.query('parents', where: 'id = 7')).single['phoneNumber'], '0803');
+    });
+
+    test('name, email and address go to the siblings and the parents row', () async {
+      await family();
+      await writeFamilyDetail(db, 2, 'parentName', 'Dr. Okafor', now);
+      await writeFamilyDetail(db, 2, 'parentEmail', 'ok@x.ng', now);
+      await writeFamilyDetail(db, 2, 'parentAddress', null, now);
+      final s1 = (await db.query('students', where: 'id = 1')).single;
+      expect([s1['parentName'], s1['parentEmail'], s1['parentAddress']], ['Dr. Okafor', 'ok@x.ng', null]);
+      final p = (await db.query('parents', where: 'id = 7')).single;
+      expect([p['parentName'], p['emailAddress'], p['homeAddress']], ['Dr. Okafor', 'ok@x.ng', '']);
+    });
   });
 }
