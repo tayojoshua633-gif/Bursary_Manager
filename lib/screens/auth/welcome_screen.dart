@@ -64,18 +64,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Future<void> _saveUserDataAfterLogin(Map<String, dynamic> user) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      
+
       // Mark as logged in
       await prefs.setBool('isLoggedIn', true);
-      
+
       // Save username (always String)
       final username = user['username']?.toString() ?? 'User';
       await prefs.setString('username', username);
-      
+
       // Save userType (always String)
       final userType = user['userType']?.toString() ?? 'user';
       await prefs.setString('userType', userType);
-      
+
       // ✅ IMPORTANT: Save userId as int (not String!)
       // Handle both int and String from database
       final userId = user['id'] ?? user['userId'];
@@ -101,12 +101,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         // No userId provided - use default
         await prefs.setInt('userId', 1);
       }
-      
+
       // Save email if available
       if (user['email'] != null) {
         await prefs.setString('email', user['email'].toString());
       }
-      
+
       // Save schoolId if available
       final schoolId = user['schoolId'];
       if (schoolId != null) {
@@ -119,12 +119,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           }
         }
       }
-      
+
       debugPrint('✅ User data saved successfully');
       debugPrint('Username: $username');
       debugPrint('UserType: $userType');
       debugPrint('UserId: $userId (saved as int)');
-
     } catch (e) {
       debugPrint('❌ Error saving user data: $e');
       // Don't rethrow - allow login to continue even if saving fails
@@ -172,9 +171,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             builder: (_) => SidebarScaffold(
               currentUser: user,
               currentPageId: 'home',
-              child: HomeScreen(
-                currentUser: user,
-              ),
+              child: HomeScreen(currentUser: user),
             ),
           ),
         );
@@ -192,10 +189,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       if (mounted) {
         SoundService.instance.playWarning();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -264,136 +258,141 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
                   const Text(
                     'Welcome Back',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white70,
-                    ),
+                    style: TextStyle(fontSize: 16, color: Colors.white70),
                   ),
 
                   const SizedBox(height: 48),
 
-                  // Login Form Card
-                  Card(
-                    elevation: 8,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              'Login',
-                              style: TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-
-                            const SizedBox(height: 24),
-
-                            // Username Field
-                            TextFormField(
-                              controller: _usernameController,
-                              decoration: InputDecoration(
-                                labelText: 'Username',
-                                prefixIcon: const Icon(Icons.person_outline),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                  // Login Form Card (width capped so fields don't stretch on wide screens)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Card(
+                      elevation: 8,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Login',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
                                 ),
-                                filled: true,
-                                fillColor: Colors.grey[50],
+                                textAlign: TextAlign.center,
                               ),
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Please enter username';
-                                }
-                                return null;
-                              },
-                              textInputAction: TextInputAction.next,
-                            ),
 
-                            const SizedBox(height: 16),
+                              const SizedBox(height: 24),
 
-                            // Password Field
-                            TextFormField(
-                              controller: _passwordController,
-                              obscureText: _obscurePassword,
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                prefixIcon: const Icon(Icons.lock_outline),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
+                              // Username Field
+                              TextFormField(
+                                controller: _usernameController,
+                                decoration: InputDecoration(
+                                  labelText: 'Username',
+                                  prefixIcon: const Icon(Icons.person_outline),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  onPressed: () {
-                                    setState(() {
-                                      _obscurePassword = !_obscurePassword;
-                                    });
-                                  },
+                                  filled: true,
+                                  fillColor: Colors.grey[50],
                                 ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                filled: true,
-                                fillColor: Colors.grey[50],
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return 'Please enter username';
+                                  }
+                                  return null;
+                                },
+                                textInputAction: TextInputAction.next,
                               ),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Please enter password';
-                                }
-                                return null;
-                              },
-                              onFieldSubmitted: (_) => _login(),
-                            ),
 
-                            const SizedBox(height: 24),
+                              const SizedBox(height: 16),
 
-                            // Login Button
-                            ElevatedButton(
-                              onPressed: _isLoading ? null : _login,
-                              style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 16),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                              // Password Field
+                              TextFormField(
+                                controller: _passwordController,
+                                obscureText: _obscurePassword,
+                                decoration: InputDecoration(
+                                  labelText: 'Password',
+                                  prefixIcon: const Icon(Icons.lock_outline),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _obscurePassword = !_obscurePassword;
+                                      });
+                                    },
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  filled: true,
+                                  fillColor: Colors.grey[50],
                                 ),
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Please enter password';
+                                  }
+                                  return null;
+                                },
+                                onFieldSubmitted: (_) => _login(),
                               ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
+
+                              const SizedBox(height: 24),
+
+                              // Login Button
+                              ElevatedButton(
+                                onPressed: _isLoading ? null : _login,
+                                style: ElevatedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        height: 20,
+                                        width: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Login',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
-                                    )
-                                  : const Text(
-                                      'Login',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
+                              ),
+
+                              if (_isMainDevice)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const ForgotPasswordScreen(),
                                       ),
                                     ),
-                            ),
-
-                            if (_isMainDevice)
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton(
-                                  onPressed: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                                    child: const Text('Forgot password?'),
                                   ),
-                                  child: const Text('Forgot password?'),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -449,18 +448,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             fontStyle: FontStyle.italic,
                           ),
                         ),
-                        
+
                         const SizedBox(height: 12),
-                        
+
                         // Divider
                         Container(
                           height: 1,
                           width: 80,
                           color: Colors.white.withValues(alpha: 0.3),
                         ),
-                        
+
                         const SizedBox(height: 12),
-                        
+
                         // Powered by
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -484,7 +483,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ],
                     ),
                   ),
-
                 ],
               ),
             ),
