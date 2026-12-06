@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:archive/archive_io.dart';
+import 'backup_progress.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -309,10 +310,25 @@ class DBBackupHelper {
   /// to delete, so frequent auto-backups don't pile up in the backup folder.
   /// [sendToCentral] also sends the .db snapshot to the central support
   /// server (fire-and-forget), as [backupDatabase] does.
+  ///
+  /// Reports into [BackupProgressTracker.drive] while the zip is built; the
+  /// Drive upload that follows takes it over (or it is cleared on failure).
   static Future<Map<String, dynamic>> createOnlineBackupArchive({
     bool keepLocalCopy = true,
     bool sendToCentral = true,
   }) async {
+    final result = await _createOnlineBackupArchive(
+        keepLocalCopy: keepLocalCopy, sendToCentral: sendToCentral);
+    if (result['success'] != true) BackupProgressTracker.drive.value = null;
+    return result;
+  }
+
+  static Future<Map<String, dynamic>> _createOnlineBackupArchive({
+    required bool keepLocalCopy,
+    required bool sendToCentral,
+  }) async {
+    final progress = BackupProgressTracker.preparingInto(BackupProgressTracker.drive);
+    progress(0, 0);
     final ts = DateTime.now().millisecondsSinceEpoch;
     final snapshotPath = join(Directory.systemTemp.path, 'bm_online_snapshot_$ts.db');
     var snapshotHandedOff = false;
@@ -329,31 +345,43 @@ class DBBackupHelper {
       final dbBytes = await File(snapshotPath).readAsBytes();
       archive.addFile(ArchiveFile('database.db', dbBytes.length, dbBytes));
 
-      final added = <String>{};
-      Future<void> addPhoto(String folder, String? path) async {
-        if (path == null || path.isEmpty) return;
-        final file = File(path);
-        final entry = 'photos/$folder/${basename(path.replaceAll('\\', '/'))}';
-        if (added.contains(entry) || !await file.exists()) return;
-        final bytes = await file.readAsBytes();
-        archive.addFile(ArchiveFile(entry, bytes.length, bytes));
-        added.add(entry);
-      }
-
+      // Every photo path (zip folder, path) is listed first, so progress
+      // can say "n of total" while they are added.
+      final photos = <(String, String)>[];
       for (final table in ['students', 'staff']) {
         try {
           final rows = await database.rawQuery(
               "SELECT photoPath FROM $table WHERE photoPath IS NOT NULL AND photoPath != ''");
           for (final row in rows) {
-            await addPhoto(table, row['photoPath'] as String?);
+            final path = row['photoPath'] as String?;
+            if (path != null && path.isNotEmpty) photos.add((table, path));
           }
         } catch (_) {}
       }
       try {
         final logo = await database.rawQuery(
             "SELECT logoPath FROM school_profile WHERE logoPath IS NOT NULL AND logoPath != '' LIMIT 1");
-        if (logo.isNotEmpty) await addPhoto('logo', logo.first['logoPath'] as String?);
+        final path = logo.isEmpty ? null : logo.first['logoPath'] as String?;
+        if (path != null && path.isNotEmpty) photos.add(('logo', path));
       } catch (_) {}
+
+      // Missing, duplicate or unreadable photos are skipped, never failing
+      // the backup.
+      final added = <String>{};
+      progress(0, photos.length);
+      for (var i = 0; i < photos.length; i++) {
+        final (folder, path) = photos[i];
+        final entry = 'photos/$folder/${basename(path.replaceAll('\\', '/'))}';
+        try {
+          final file = File(path);
+          if (!added.contains(entry) && await file.exists()) {
+            final bytes = await file.readAsBytes();
+            archive.addFile(ArchiveFile(entry, bytes.length, bytes));
+            added.add(entry);
+          }
+        } catch (_) {}
+        progress(i + 1, photos.length);
+      }
 
       final zipBytes = ZipEncoder().encode(archive);
       if (zipBytes == null || zipBytes.isEmpty) {

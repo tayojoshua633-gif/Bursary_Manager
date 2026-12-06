@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
+import 'backup_progress.dart';
 import 'db_snapshot_helper.dart';
 import 'license_helper.dart';
 import 'school_sync_registry.dart';
@@ -44,7 +45,10 @@ class CentralBackupHelper {
   /// cause into a bare `false`. Used by [triggerAutoUpload] so a user-facing
   /// "Sync Now" button can show the real reason instead of a generic
   /// "check your internet connection" for every possible failure.
+  ///
+  /// Reports into [BackupProgressTracker.central] while uploading.
   static Future<Map<String, dynamic>> _uploadBackupWithReason(String filePath) async {
+    final client = http.Client();
     try {
       final file = File(filePath);
       if (!await file.exists()) {
@@ -65,6 +69,7 @@ class CentralBackupHelper {
       final deviceId = await LicenseHelper.getDeviceId();
       final stats = await _gatherSchoolStats();
       final appVersion = await _getAppVersion();
+      final fileBytes = await file.readAsBytes();
 
       final request = http.MultipartRequest('POST', Uri.parse(_uploadUrl))
         ..headers['X-Api-Secret'] = _apiSecret
@@ -81,13 +86,18 @@ class CentralBackupHelper {
         ..fields['active_students'] = stats.activeStudents.toString()
         ..fields['active_staff'] = stats.activeStaff.toString()
         ..fields['license_expiry'] = licenseExpiry ?? ''
-        ..files.add(await http.MultipartFile.fromPath(
+        // Sent in pieces so the Online Backup screen can show how far it got.
+        ..files.add(http.MultipartFile(
           'backup',
-          filePath,
+          BackupProgressTracker.countedUpload(fileBytes, BackupProgressTracker.central),
+          fileBytes.length,
           filename: p.basename(filePath),
         ));
 
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 30));
+      // On timeout the client is closed (finally), which really stops the
+      // upload — a bare .timeout() only stopped waiting while it carried on.
+      final streamedResponse =
+          await client.send(request).timeout(_uploadTimeout(fileBytes.length));
       if (streamedResponse.statusCode != 200) {
         final body = await streamedResponse.stream.bytesToString();
         debugPrint('[CentralBackup] server rejected upload: HTTP ${streamedResponse.statusCode} — $body');
@@ -108,8 +118,17 @@ class CentralBackupHelper {
       debugPrint('[CentralBackup] upload threw: $e');
       debugPrint('$st');
       return {'success': false, 'message': 'Upload failed: $e'};
+    } finally {
+      client.close();
+      BackupProgressTracker.central.value = null;
     }
   }
+
+  /// How long an upload may take before it is given up: a minute for the
+  /// server to answer, plus time to send the file at a slow ~25 KB/s. A
+  /// fixed 30 s limit "timed out" larger databases on slow connections.
+  static Duration _uploadTimeout(int bytes) =>
+      Duration(seconds: 60 + bytes ~/ (25 * 1024));
 
   /// Silent background push. Safe to call after any significant DB write.
   /// Never runs on a Read-Only device — its active database may be a
@@ -126,6 +145,8 @@ class CentralBackupHelper {
     }
 
     try {
+      BackupProgressTracker.central.value =
+          const BackupProgress(BackupStage.preparing);
       final database = await DatabaseHelper().database;
 
       final dir = await getTemporaryDirectory();
@@ -150,6 +171,7 @@ class CentralBackupHelper {
       } catch (_) {}
       return result;
     } catch (e) {
+      BackupProgressTracker.central.value = null;
       debugPrint('[CentralBackup] auto-upload threw: $e');
       return {'success': false, 'message': 'Sync failed: $e'};
     }

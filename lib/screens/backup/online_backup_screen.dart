@@ -1,6 +1,7 @@
 // lib/screens/backup/online_backup_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../utils/backup_progress.dart';
 import '../../utils/db_backup_helper.dart';
 import '../../utils/backup_reminder_helper.dart';
 import '../../utils/cloud_sync_helper.dart';
@@ -18,6 +19,7 @@ class OnlineBackupScreen extends StatefulWidget {
 
 class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
   bool _isLoading = false;
+  bool _driveBackingUp = false;
 
   // Google Drive state
   bool _isSignedInToGoogle = false;
@@ -196,13 +198,15 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    // The page stays visible (not a full-page spinner) so the Upload
+    // progress box can show the Drive — and central copy — progress.
+    setState(() => _driveBackingUp = true);
 
     // First create a local backup archive (database + photos)
     final backupResult = await DBBackupHelper.createOnlineBackupArchive();
 
     if (!backupResult['success']) {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _driveBackingUp = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -219,7 +223,7 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
       backupResult['filePath'],
     );
 
-    setState(() => _isLoading = false);
+    if (mounted) setState(() => _driveBackingUp = false);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -604,6 +608,97 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
     );
   }
 
+  /// Shown only while a Google Drive or central-server upload runs — from
+  /// this screen, the home Sync button or an automatic backup.
+  Widget _buildUploadProgressPanel() {
+    return ListenableBuilder(
+      listenable: Listenable.merge(
+          [BackupProgressTracker.drive, BackupProgressTracker.central]),
+      builder: (context, _) {
+        final drive = BackupProgressTracker.drive.value;
+        final central = BackupProgressTracker.central.value;
+        if (drive == null && central == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.blue.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.blue.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Upload progress',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                if (drive != null) ...[
+                  const SizedBox(height: 8),
+                  _progressRow(Icons.add_to_drive, 'Google Drive', drive,
+                      'Waiting for Google Drive to confirm…'),
+                ],
+                if (central != null) ...[
+                  const SizedBox(height: 8),
+                  _progressRow(Icons.dns_outlined, 'Central server', central,
+                      'Waiting for the server to confirm…'),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _progressRow(
+      IconData icon, String title, BackupProgress progress, String confirmingText) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: Colors.blueGrey),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(
+                value: progress.fraction,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _progressText(progress, confirmingText),
+                style: TextStyle(fontSize: 12, color: Colors.blue.shade700),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _progressText(BackupProgress p, String confirmingText) {
+    switch (p.stage) {
+      case BackupStage.preparing:
+        if (p.total == 0) return 'Preparing backup…';
+        if (p.done < p.total) {
+          return 'Preparing backup… adding photos ${p.done} of ${p.total}';
+        }
+        return 'Compressing the backup…';
+      case BackupStage.uploading:
+        final percent = p.total > 0 ? (p.done * 100 ~/ p.total) : 0;
+        return 'Uploading ${DBBackupHelper.formatFileSize(p.done)} of '
+            '${DBBackupHelper.formatFileSize(p.total)} ($percent%)';
+      case BackupStage.confirming:
+        return confirmingText;
+    }
+  }
+
   Widget _buildScreenContent(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
@@ -692,6 +787,9 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
                       ),
                       const SizedBox(height: 16),
 
+                      // Live progress of any running upload (hidden otherwise)
+                      _buildUploadProgressPanel(),
+
                       // Sign-in status
                       if (_isSignedInToGoogle) ...[
                         Container(
@@ -732,18 +830,33 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
                         const SizedBox(height: 16),
 
                         // Backup to Drive button
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _backupToGoogleDrive,
-                            icon: const Icon(Icons.cloud_upload),
-                            label: const Text('Backup to Google Drive'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.all(16),
-                            ),
-                          ),
+                        ValueListenableBuilder<BackupProgress?>(
+                          valueListenable: BackupProgressTracker.drive,
+                          builder: (context, progress, _) {
+                            final busy = _driveBackingUp || progress != null;
+                            return SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: busy ? null : _backupToGoogleDrive,
+                                icon: busy
+                                    ? const SizedBox(
+                                        width: 18, height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2, color: Colors.white))
+                                    : const Icon(Icons.cloud_upload),
+                                label: Text(busy
+                                    ? 'Backing up… (see Upload progress above)'
+                                    : 'Backup to Google Drive'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.blue,
+                                  foregroundColor: Colors.white,
+                                  disabledBackgroundColor: Colors.blue.shade300,
+                                  disabledForegroundColor: Colors.white,
+                                  padding: const EdgeInsets.all(16),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 12),
 

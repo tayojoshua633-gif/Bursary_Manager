@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart';
+import 'backup_progress.dart';
 import 'windows_google_auth.dart';
 
 /// Google Drive backup helper for uploading database backups
@@ -123,8 +124,17 @@ class GoogleDriveBackupHelper {
     return _GoogleAuthClient(authHeaders);
   }
 
-  /// Upload backup file to Google Drive
+  /// Upload backup file to Google Drive. Reports into
+  /// [BackupProgressTracker.drive] while uploading.
   static Future<Map<String, dynamic>> uploadBackupToDrive(String filePath) async {
+    try {
+      return await _uploadBackupToDrive(filePath);
+    } finally {
+      BackupProgressTracker.drive.value = null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _uploadBackupToDrive(String filePath) async {
     try {
       // Check if signed in
       if (!await isSignedIn()) {
@@ -172,9 +182,10 @@ class GoogleDriveBackupHelper {
         driveFile.parents = [folderId];
       }
 
-      // Upload file
+      // Upload file, in pieces so the Online Backup screen can show how
+      // far it got
       final media = drive.Media(
-        Stream.value(fileBytes),
+        BackupProgressTracker.countedUpload(fileBytes, BackupProgressTracker.drive),
         fileBytes.length,
       );
 
