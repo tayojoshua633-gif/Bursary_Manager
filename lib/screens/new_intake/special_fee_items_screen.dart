@@ -3,6 +3,7 @@ import '../../data/database_helper_wrapper.dart';
 import '../../navigation/sidebar_scaffold.dart';
 import 'special_fee_assignment_screen.dart';
 import '../../widgets/quick_access_sidebar.dart';
+import '../../widgets/import_assignment_editor.dart';
 
 class SpecialFeeItemsScreen extends StatefulWidget {
   final Map<String, dynamic> currentUser;
@@ -797,6 +798,7 @@ class _SpecialFeeItemsScreenState extends State<SpecialFeeItemsScreen> {
     // Step 6: Import special class fee assignments grouped by class+arm
     final Map<String, List<Map<String, dynamic>>> grouped = {};
     for (final a in previousAssignments) {
+      if (a['selected'] == false) continue; // unticked on preview
       final key = '${a['classId']}-${a['armId']}';
       grouped.putIfAbsent(key, () => []);
       grouped[key]!.add(Map<String, dynamic>.from(a));
@@ -1499,7 +1501,7 @@ class _ImportPreviewScreen extends StatelessWidget {
                   onPressed: () => Navigator.pop(context, true),
                   icon: const Icon(Icons.download_done),
                   label: const Text(
-                    'Import All',
+                    'Import',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
@@ -1736,112 +1738,12 @@ class _ImportPreviewScreen extends StatelessWidget {
           ],
 
           // Fee Assignments per Class/Arm section
-          if (grouped.isNotEmpty) ...[
-            Row(
-              children: [
-                Icon(Icons.school, color: Colors.deepOrange.shade700),
-                const SizedBox(width: 8),
-                Text(
-                  'Fee Assignments (${grouped.length} class/arm)',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ],
+          if (classAssignments.isNotEmpty) ...[
+            ImportAssignmentEditor(
+              assignments: classAssignments,
+              color: Colors.deepOrange,
             ),
-            const Divider(),
-            ...grouped.entries.map((entry) {
-              final label = entry.key;
-              final rows = entry.value;
-              final total = rows.fold<double>(
-                0,
-                (sum, a) =>
-                    sum + ((a['amount'] as num?)?.toDouble() ?? 0),
-              );
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                elevation: 2,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Class/arm header
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: Colors.deepOrange.shade50,
-                        borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(10)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.class_,
-                              size: 18,
-                              color: Colors.deepOrange.shade700),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              label,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.deepOrange.shade900,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.green.shade100,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'Total: ${_fmt(total)}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                                color: Colors.green.shade800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Individual fee rows
-                    ...rows.map((a) {
-                      final feeName =
-                          a['feeItemName'] as String? ?? 'Unknown';
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 7),
-                        child: Row(
-                          children: [
-                            Icon(Icons.chevron_right,
-                                size: 16,
-                                color: Colors.grey.shade500),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(feeName,
-                                  style: const TextStyle(fontSize: 13)),
-                            ),
-                            Text(
-                              _fmt(a['amount']),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 6),
-                  ],
-                ),
-              );
-            }),
+            const SizedBox(height: 80),
           ],
 
           const SizedBox(height: 16),
