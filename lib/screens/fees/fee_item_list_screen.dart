@@ -314,6 +314,18 @@ class _FeeItemListScreenState extends State<FeeItemListScreen> {
     final selectedTerm = result['term']!;
     final selectedSession = result['session']!;
 
+    // Never import a period into itself
+    if (selectedTerm == _term && selectedSession == _session) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You cannot import from the current period. Choose a different session or term.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     // Step 2: Load fee items from that period
     final previousItems = await _db.getFeeItems(
       term: selectedTerm,
@@ -874,6 +886,10 @@ class _ImportPeriodDialogState extends State<_ImportPeriodDialog> {
   String? _selectedSession;
   String? _selectedTerm;
 
+  bool get _isCurrentPeriod =>
+      _selectedSession == widget.currentSession &&
+      _selectedTerm == widget.currentTerm;
+
   @override
   void initState() {
     super.initState();
@@ -950,6 +966,21 @@ class _ImportPeriodDialogState extends State<_ImportPeriodDialog> {
               setState(() => _selectedTerm = value);
             },
           ),
+          if (_isCurrentPeriod) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(Icons.block, size: 16, color: Colors.red.shade700),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'This is the current period. Choose a different session or term to import from.',
+                    style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(12),
@@ -979,8 +1010,8 @@ class _ImportPeriodDialogState extends State<_ImportPeriodDialog> {
           child: const Text('Cancel'),
         ),
         ElevatedButton(
-          onPressed: () {
-            if (_selectedSession != null && _selectedTerm != null) {
+          onPressed: _isCurrentPeriod ? null : () {
+            if (_selectedSession != null && _selectedTerm != null && !_isCurrentPeriod) {
               Navigator.pop(context, {
                 'session': _selectedSession!,
                 'term': _selectedTerm!,
