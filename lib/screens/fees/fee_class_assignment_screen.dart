@@ -26,6 +26,10 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
   bool _applyToMultiple = false;
   final Set<String> _selectedTargets = {};
 
+  // School divisions (Primary, JSS, SSS...) for quick multi-select
+  List<Map<String, dynamic>> _divisions = [];
+  Map<int, List<int>> _divisionClassIds = {};
+
   final Map<int, TextEditingController> _amountCtrl = {};
   bool _loading = true;
   bool _loadingArms = false;
@@ -61,6 +65,8 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
       final classId = arm['classId'] as int;
       _armsByClass.putIfAbsent(classId, () => []).add(arm);
     }
+
+    await _loadDivisions();
 
     _amountCtrl.clear();
 
@@ -1770,6 +1776,119 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
   }
 
   // -----------------------------------------------------------
+  // SCHOOL DIVISIONS (quick select by Primary, JSS, SSS...)
+  // -----------------------------------------------------------
+  Future<void> _loadDivisions() async {
+    try {
+      final divisions = await _db.getAllSchoolDivisions();
+      final existingClassIds = _classes.map((c) => c['id'] as int).toSet();
+      final Map<int, List<int>> map = {};
+      for (final d in divisions) {
+        final divisionId = d['id'] as int;
+        final rows = await _db.getClassesByDivision(divisionId);
+        map[divisionId] = rows
+            .map((r) => r['classId'] as int)
+            .where(existingClassIds.contains)
+            .toList();
+      }
+      _divisions = divisions;
+      _divisionClassIds = map;
+    } catch (e) {
+      debugPrint('Error loading school divisions: $e');
+      _divisions = [];
+      _divisionClassIds = {};
+    }
+  }
+
+  /// Target keys (same format as the checkboxes) for every class/arm in a division.
+  List<String> _targetKeysForDivision(int divisionId) {
+    final keys = <String>[];
+    for (final classId in _divisionClassIds[divisionId] ?? const <int>[]) {
+      final arms = _armsByClass[classId] ?? [];
+      if (arms.isEmpty) {
+        keys.add('$classId');
+      } else {
+        for (final a in arms) {
+          keys.add('$classId:${a['id']}');
+        }
+      }
+    }
+    return keys;
+  }
+
+  Widget _buildDivisionChips() {
+    if (_divisions.isEmpty) return const SizedBox.shrink();
+
+    final anyAllocated = _divisionClassIds.values.any((ids) => ids.isNotEmpty);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Select by Division',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: _divisions.map((d) {
+              final divisionId = d['id'] as int;
+              final name = d['name'] as String? ?? '';
+              final keys = _targetKeysForDivision(divisionId);
+              final selectedCount = keys.where(_selectedTargets.contains).length;
+              final all = keys.isNotEmpty && selectedCount == keys.length;
+              final some = selectedCount > 0 && !all;
+
+              return FilterChip(
+                label: Text(
+                  keys.isEmpty
+                      ? name
+                      : '$name ($selectedCount/${keys.length})',
+                ),
+                selected: all,
+                showCheckmark: all,
+                avatar: some
+                    ? Icon(Icons.indeterminate_check_box,
+                        size: 18, color: Colors.indigo.shade400)
+                    : null,
+                selectedColor: Colors.indigo.shade100,
+                tooltip: keys.isEmpty
+                    ? 'No classes allocated to this division'
+                    : null,
+                onSelected: keys.isEmpty
+                    ? null
+                    : (_) {
+                        setState(() {
+                          if (all) {
+                            _selectedTargets.removeAll(keys);
+                          } else {
+                            _selectedTargets.addAll(keys);
+                          }
+                        });
+                      },
+              );
+            }).toList(),
+          ),
+          if (!anyAllocated) ...[
+            const SizedBox(height: 4),
+            Text(
+              'No classes allocated yet. Allocate classes under School Management > School Divisions.',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // -----------------------------------------------------------
   // MULTI CLASS/ARM TARGET SELECTOR
   // -----------------------------------------------------------
   Widget _buildMultiTargetSelector() {
@@ -1826,6 +1945,7 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
           style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
         ),
         const SizedBox(height: 8),
+        _buildDivisionChips(),
         Container(
           decoration: BoxDecoration(
             border: Border.all(color: Colors.grey.shade300),
