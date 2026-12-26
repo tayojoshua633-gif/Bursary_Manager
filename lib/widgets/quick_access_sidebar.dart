@@ -206,7 +206,7 @@ class QuickAccessGroups {
             icon: Icons.date_range_outlined,
             color: Colors.purple,
             module: 'session_term',
-            pageId: 'school_management/session_term',
+            pageId: 'school_management/sessions',
             builder: (_) => const SessionTermManagementScreen(),
           ),
         ];

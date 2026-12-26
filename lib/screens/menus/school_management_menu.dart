@@ -68,7 +68,7 @@ class SchoolManagementMenu extends StatelessWidget {
             icon: Icons.date_range_outlined,
             color: Colors.purple,
             page: const SessionTermManagementScreen(),
-            pageId: 'school_management/session_term',
+            pageId: 'school_management/sessions',
           ),
         ],
       ),
