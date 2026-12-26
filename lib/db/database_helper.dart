@@ -6780,8 +6780,19 @@ class DatabaseHelper {
   }) async {
     final db = await database;
 
-    String whereClause = 's.isActive = 1 AND b.previousBalance > 0.005';
-    final List<dynamic> params = [term, session, term, session];
+    // The previous balance is worked out fresh from every earlier bill and
+    // payment (same as getDebtorsList), not read from the snapshot stored on
+    // this term's bill — that snapshot goes stale when a late payment is
+    // recorded against an old term, or an old bill is edited after this
+    // term was billed. Students not billed yet this term still show if they
+    // carry old debt.
+    final targetKey = termSortKey(term, session);
+    String whereClause = 's.isActive = 1';
+    final List<dynamic> params = [
+      targetKey, targetKey, // freshPreviousBalance
+      term, session,        // totalPaidThisTerm
+      term, session,        // LEFT JOIN student_bills
+    ];
 
     if (classId > 0) {
       whereClause += ' AND s.classId = ?';
@@ -6793,28 +6804,37 @@ class DatabaseHelper {
     }
 
     final result = await db.rawQuery('''
-      SELECT
-        s.id as studentId,
-        s.admissionNo,
-        s.surname,
-        s.firstName,
-        s.otherName,
-        c.name as className,
-        a.name as armName,
-        b.previousBalance,
-        (b.totalAmount - b.previousBalance) as currentTermFee,
-        COALESCE(
-          (SELECT SUM(p.amount) FROM payments p
-           WHERE p.studentId = s.id AND p.term = ? AND p.session = ?),
-          0
-        ) as totalPaidThisTerm
-      FROM students s
-      INNER JOIN classes c ON s.classId = c.id
-      LEFT JOIN arms a ON s.armId = a.id
-      INNER JOIN student_bills b ON s.id = b.studentId
-        AND b.term = ? AND b.session = ?
-      WHERE $whereClause
-      ORDER BY c.name, a.name, s.surname, s.firstName
+      SELECT * FROM (
+        SELECT
+          s.id as studentId,
+          s.admissionNo,
+          s.surname,
+          s.firstName,
+          s.otherName,
+          c.name as className,
+          a.name as armName,
+          (
+            COALESCE((SELECT SUM(b2.totalAmount - b2.previousBalance) FROM student_bills b2
+                      WHERE b2.studentId = s.id AND ${_sqlTermKey('b2')} < ?), 0)
+            -
+            COALESCE((SELECT SUM(p2.amount) FROM payments p2
+                      WHERE p2.studentId = s.id AND ${_sqlTermKey('p2')} < ?), 0)
+          ) as previousBalance,
+          (COALESCE(b.totalAmount, 0) - COALESCE(b.previousBalance, 0)) as currentTermFee,
+          COALESCE(
+            (SELECT SUM(p.amount) FROM payments p
+             WHERE p.studentId = s.id AND p.term = ? AND p.session = ?),
+            0
+          ) as totalPaidThisTerm
+        FROM students s
+        INNER JOIN classes c ON s.classId = c.id
+        LEFT JOIN arms a ON s.armId = a.id
+        LEFT JOIN student_bills b ON s.id = b.studentId
+          AND b.term = ? AND b.session = ?
+        WHERE $whereClause
+      )
+      WHERE previousBalance > 0.005
+      ORDER BY className, armName, surname, firstName
     ''', params);
 
     return result.map((row) {
