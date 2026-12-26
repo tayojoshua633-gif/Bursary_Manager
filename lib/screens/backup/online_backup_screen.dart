@@ -1,6 +1,9 @@
 // lib/screens/backup/online_backup_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../utils/backup_progress.dart';
+import '../../utils/central_backup_helper.dart';
+import '../../utils/windows_google_auth.dart';
 import '../../utils/db_backup_helper.dart';
 import '../../utils/backup_reminder_helper.dart';
 import '../../utils/cloud_sync_helper.dart';
@@ -18,6 +21,7 @@ class OnlineBackupScreen extends StatefulWidget {
 
 class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
   bool _isLoading = false;
+  bool _driveBackingUp = false;
 
   // Google Drive state
   bool _isSignedInToGoogle = false;
@@ -32,10 +36,76 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
   bool _isReadOnlyDevice = false;
   DateTime? _nextAutoBackup;
 
+  // Where each kind of online backup last stood (shown in the status panel)
+  DateTime? _driveLastAttempt;
+  String? _driveLastError;
+  bool _googleSignInExpired = false;
+  DateTime? _centralLastSuccess;
+  DateTime? _centralLastAttempt;
+  String? _centralLastError;
+  bool _centralUploading = false;
+
   @override
   void initState() {
     super.initState();
     _checkGoogleSignIn();
+    _loadBackupStatus();
+    CentralBackupHelper.uploadEvent.addListener(_loadBackupStatus);
+    GoogleDriveBackupHelper.uploadEvent.addListener(_loadBackupStatus);
+    GoogleDriveBackupHelper.authChanged.addListener(_onGoogleAuthChanged);
+    WindowsGoogleAuth.authChanged.addListener(_onGoogleAuthChanged);
+  }
+
+  @override
+  void dispose() {
+    CentralBackupHelper.uploadEvent.removeListener(_loadBackupStatus);
+    GoogleDriveBackupHelper.uploadEvent.removeListener(_loadBackupStatus);
+    GoogleDriveBackupHelper.authChanged.removeListener(_onGoogleAuthChanged);
+    WindowsGoogleAuth.authChanged.removeListener(_onGoogleAuthChanged);
+    super.dispose();
+  }
+
+  /// Sign-in changed elsewhere (or Google rejected the saved sign-in).
+  /// Only the status is reloaded here: a sign-in or sign-out made from this
+  /// screen already refreshes the whole page itself.
+  void _onGoogleAuthChanged() {
+    if (!mounted) return;
+    _loadBackupStatus();
+  }
+
+  Future<void> _loadBackupStatus() async {
+    final central = await CentralBackupHelper.getStatus();
+    final drive = await GoogleDriveBackupHelper.getUploadStatus();
+    final lastDrive = await BackupReminderHelper.getLastOnlineBackup();
+    final expired = await GoogleDriveBackupHelper.isSignInExpired();
+    if (!mounted) return;
+    setState(() {
+      _centralLastSuccess = central.lastSuccessAt;
+      _centralLastAttempt = central.lastAttemptAt;
+      _centralLastError = central.lastError;
+      _driveLastAttempt = drive.lastAttemptAt;
+      _driveLastError = drive.lastError;
+      _googleSignInExpired = expired;
+      if (lastDrive != null &&
+          (_lastOnlineBackup == null || lastDrive.isAfter(_lastOnlineBackup!))) {
+        _lastOnlineBackup = lastDrive;
+      }
+    });
+  }
+
+  Future<void> _uploadToCentralNow() async {
+    setState(() => _centralUploading = true);
+    final result = await CentralBackupHelper.triggerAutoUpload();
+    await _loadBackupStatus();
+    if (!mounted) return;
+    setState(() => _centralUploading = false);
+    final ok = result['success'] == true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok
+          ? 'Uploaded to the central server — the online portal will show the latest data.'
+          : '${result['message']}'),
+      backgroundColor: ok ? Colors.green : Colors.red,
+    ));
   }
 
   Future<void> _loadAutoBackupSettings() async {
@@ -196,13 +266,15 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    // The page stays visible (not a full-page spinner) so the Backup status
+    // panel can show the Drive — and central copy — progress bars.
+    setState(() => _driveBackingUp = true);
 
     // First create a local backup archive (database + photos)
     final backupResult = await DBBackupHelper.createOnlineBackupArchive();
 
     if (!backupResult['success']) {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _driveBackingUp = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -219,7 +291,7 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
       backupResult['filePath'],
     );
 
-    setState(() => _isLoading = false);
+    if (mounted) setState(() => _driveBackingUp = false);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -604,6 +676,205 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
     );
   }
 
+  /// Two rows — Google Drive and the central server (which the online
+  /// portal reads) — each with its last good backup and, when the latest
+  /// attempt failed, why. A running upload's progress shows in its row —
+  /// from this screen, the home Sync button or an automatic backup.
+  Widget _buildBackupStatusPanel() {
+    // Drive: a failure counts only if it came after the last success.
+    final driveFailed = _driveLastError != null &&
+        (_lastOnlineBackup == null ||
+            (_driveLastAttempt != null && _driveLastAttempt!.isAfter(_lastOnlineBackup!)));
+    final String? driveProblem = _googleSignInExpired
+        ? 'Google sign-in has expired — use "Reconnect Google" below.'
+        : (!_isSignedInToGoogle
+            ? 'Not signed in to Google.'
+            : (driveFailed ? _driveLastError : null));
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.blueGrey.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.blueGrey.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Backup status',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<BackupProgress?>(
+            valueListenable: BackupProgressTracker.drive,
+            builder: (context, progress, _) => _statusRow(
+              icon: Icons.add_to_drive,
+              title: 'Google Drive',
+              subtitle: 'Your own copy, for restoring',
+              lastSuccess: _lastOnlineBackup,
+              problem: driveProblem,
+              progress: progress,
+              confirmingText: 'Waiting for Google Drive to confirm…',
+            ),
+          ),
+          const Divider(height: 20),
+          ValueListenableBuilder<BackupProgress?>(
+            valueListenable: BackupProgressTracker.central,
+            builder: (context, progress, _) {
+              final busy = _centralUploading || progress != null;
+              return _statusRow(
+                icon: Icons.dns_outlined,
+                title: 'Central server (online portal)',
+                subtitle: 'Sent automatically with the license — no Google needed',
+                lastSuccess: _centralLastSuccess,
+                problem: _isReadOnlyDevice
+                    ? 'This device is in Read-Only mode (linked schools), so it does not upload.'
+                    : _centralLastError,
+                lastAttempt: _isReadOnlyDevice ? null : _centralLastAttempt,
+                progress: progress,
+                confirmingText: 'Waiting for the server to confirm…',
+                action: _isReadOnlyDevice
+                    ? null
+                    : TextButton.icon(
+                        onPressed: busy ? null : _uploadToCentralNow,
+                        icon: busy
+                            ? const SizedBox(
+                                width: 14, height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.upload, size: 18),
+                        label: Text(busy ? 'Uploading…' : 'Upload now'),
+                      ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shown when Google has refused the sign-in this device was using.
+  Widget _buildReconnectBanner() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, color: Colors.red.shade600, size: 20),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Google sign-in has expired, so Drive backups are failing. '
+              'Reconnect and choose the same Google account.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            onPressed: _signInToGoogle,
+            icon: const Icon(Icons.login, size: 18),
+            label: const Text('Reconnect Google'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required DateTime? lastSuccess,
+    required String? problem,
+    DateTime? lastAttempt,
+    Widget? action,
+    BackupProgress? progress,
+    String confirmingText = 'Waiting for confirmation…',
+  }) {
+    // While an upload runs, its progress replaces the previous outcome.
+    if (progress != null) problem = null;
+    final ok = problem == null && lastSuccess != null;
+    final Color color = progress != null
+        ? Colors.blue.shade600
+        : ok
+            ? Colors.green.shade600
+            : (problem != null ? Colors.red.shade600 : Colors.orange.shade700);
+    final IconData stateIcon = progress != null
+        ? Icons.sync
+        : (ok ? Icons.check_circle : (problem != null ? Icons.error : Icons.schedule));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 22, color: Colors.blueGrey),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(stateIcon, size: 16, color: color),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(title,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
+              Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              const SizedBox(height: 4),
+              Text(
+                'Last successful: ${lastSuccess == null ? 'Never' : _formatLastBackup(lastSuccess)}',
+                style: const TextStyle(fontSize: 12),
+              ),
+              if (problem != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${lastAttempt != null ? 'Failed ${DateFormat('d MMM, h:mm a').format(lastAttempt)}: ' : ''}$problem',
+                  style: TextStyle(fontSize: 12, color: Colors.red.shade600),
+                ),
+              ],
+              if (progress != null) ...[
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: progress.fraction,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _progressText(progress, confirmingText),
+                  style: TextStyle(fontSize: 12, color: Colors.blue.shade700),
+                ),
+              ],
+            ],
+          ),
+        ),
+        ?action,
+      ],
+    );
+  }
+
+  String _progressText(BackupProgress p, String confirmingText) {
+    switch (p.stage) {
+      case BackupStage.preparing:
+        if (p.total == 0) return 'Preparing backup…';
+        if (p.done < p.total) {
+          return 'Preparing backup… adding photos ${p.done} of ${p.total}';
+        }
+        return 'Compressing the backup…';
+      case BackupStage.uploading:
+        final percent = p.total > 0 ? (p.done * 100 ~/ p.total) : 0;
+        return 'Uploading ${DBBackupHelper.formatFileSize(p.done)} of '
+            '${DBBackupHelper.formatFileSize(p.total)} ($percent%)';
+      case BackupStage.confirming:
+        return confirmingText;
+    }
+  }
+
   Widget _buildScreenContent(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
@@ -645,51 +916,8 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Last online backup
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: _lastOnlineBackup == null
-                              ? Colors.orange.shade50
-                              : Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: _lastOnlineBackup == null
-                                ? Colors.orange.shade200
-                                : Colors.grey.shade300,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.history,
-                              size: 20,
-                              color: _lastOnlineBackup == null
-                                  ? Colors.orange.shade700
-                                  : Colors.blue.shade700,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Last online backup:',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                  ),
-                                  Text(
-                                    _lastOnlineBackup == null
-                                        ? 'Never backed up to Google Drive'
-                                        : _formatLastBackup(_lastOnlineBackup!),
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      // Where each online backup stands
+                      _buildBackupStatusPanel(),
                       const SizedBox(height: 16),
 
                       // Sign-in status
@@ -731,19 +959,41 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
                         ),
                         const SizedBox(height: 16),
 
+                        // Google rejected the saved sign-in — signing in
+                        // again replaces it (no sign-out needed).
+                        if (_googleSignInExpired) ...[
+                          _buildReconnectBanner(),
+                          const SizedBox(height: 16),
+                        ],
+
                         // Backup to Drive button
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _backupToGoogleDrive,
-                            icon: const Icon(Icons.cloud_upload),
-                            label: const Text('Backup to Google Drive'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.all(16),
-                            ),
-                          ),
+                        ValueListenableBuilder<BackupProgress?>(
+                          valueListenable: BackupProgressTracker.drive,
+                          builder: (context, progress, _) {
+                            final busy = _driveBackingUp || progress != null;
+                            return SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: busy ? null : _backupToGoogleDrive,
+                                icon: busy
+                                    ? const SizedBox(
+                                        width: 18, height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2, color: Colors.white))
+                                    : const Icon(Icons.cloud_upload),
+                                label: Text(busy
+                                    ? 'Backing up… (see Backup status above)'
+                                    : 'Backup to Google Drive'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.blue,
+                                  foregroundColor: Colors.white,
+                                  disabledBackgroundColor: Colors.blue.shade300,
+                                  disabledForegroundColor: Colors.white,
+                                  padding: const EdgeInsets.all(16),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 12),
 
@@ -763,6 +1013,10 @@ class _OnlineBackupScreenState extends State<OnlineBackupScreen> {
                         const SizedBox(height: 20),
 
                         _buildAutoBackupSection(),
+                      ] else if (_googleSignInExpired) ...[
+                        // Android: the phone lost the Google sign-in it was
+                        // using, so it shows as signed out — say why.
+                        _buildReconnectBanner(),
                       ] else ...[
                         // Sign in button
                         SizedBox(

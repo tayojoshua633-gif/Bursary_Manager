@@ -7,8 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
+import 'backup_progress.dart';
 import 'db_snapshot_helper.dart';
 import 'license_helper.dart';
 import 'school_sync_registry.dart';
@@ -40,11 +42,70 @@ class CentralBackupHelper {
   static Future<bool> uploadBackup(String filePath) async =>
       (await _uploadBackupWithReason(filePath))['success'] as bool;
 
+  // ── Last upload outcome (shown on the Online Backup screen) ──────────────
+  static const String _lastSuccessAtPref = 'central_upload_last_at';
+  static const String _lastAttemptAtPref = 'central_upload_last_attempt_at';
+  static const String _lastErrorPref = 'central_upload_last_error';
+
+  /// Bumped after every upload attempt so an open screen can refresh its
+  /// central-backup status without polling.
+  static final ValueNotifier<int> uploadEvent = ValueNotifier<int>(0);
+
+  /// Last upload outcome — uploads run silently in the background, so
+  /// without this a failing one goes unnoticed. `lastError` is null when
+  /// the most recent attempt succeeded.
+  static Future<({DateTime? lastSuccessAt, DateTime? lastAttemptAt, String? lastError})>
+      getStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      lastSuccessAt: DateTime.tryParse(prefs.getString(_lastSuccessAtPref) ?? ''),
+      lastAttemptAt: DateTime.tryParse(prefs.getString(_lastAttemptAtPref) ?? ''),
+      lastError: prefs.getString(_lastErrorPref),
+    );
+  }
+
+  /// Start time of the newest upload that succeeded in this session. An
+  /// older upload that finishes later (uploads can overlap) must not
+  /// overwrite that success with its own failure — the server already has
+  /// newer data.
+  static DateTime? _newestSuccessStart;
+
+  static Future<void> _recordAttempt(DateTime startedAt, {String? error}) async {
+    if (_newestSuccessStart != null && startedAt.isBefore(_newestSuccessStart!)) {
+      return;
+    }
+    if (error == null) _newestSuccessStart = startedAt;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now().toIso8601String();
+      await prefs.setString(_lastAttemptAtPref, now);
+      if (error == null) {
+        await prefs.setString(_lastSuccessAtPref, now);
+        await prefs.remove(_lastErrorPref);
+      } else {
+        await prefs.setString(_lastErrorPref, error);
+      }
+    } catch (_) {}
+    uploadEvent.value++;
+  }
+
   /// Same upload, but returns *why* it failed instead of collapsing every
   /// cause into a bare `false`. Used by [triggerAutoUpload] so a user-facing
   /// "Sync Now" button can show the real reason instead of a generic
   /// "check your internet connection" for every possible failure.
-  static Future<Map<String, dynamic>> _uploadBackupWithReason(String filePath) async {
+  /// Also records the outcome for [getStatus].
+  static Future<Map<String, dynamic>> _uploadBackupWithReason(String filePath,
+      {DateTime? startedAt}) async {
+    final start = startedAt ?? DateTime.now();
+    final result = await _uploadBackupOnce(filePath);
+    await _recordAttempt(start,
+        error: result['success'] == true ? null : '${result['message']}');
+    return result;
+  }
+
+  /// Reports into [BackupProgressTracker.central] while uploading.
+  static Future<Map<String, dynamic>> _uploadBackupOnce(String filePath) async {
+    final client = http.Client();
     try {
       final file = File(filePath);
       if (!await file.exists()) {
@@ -65,6 +126,7 @@ class CentralBackupHelper {
       final deviceId = await LicenseHelper.getDeviceId();
       final stats = await _gatherSchoolStats();
       final appVersion = await _getAppVersion();
+      final fileBytes = await file.readAsBytes();
 
       final request = http.MultipartRequest('POST', Uri.parse(_uploadUrl))
         ..headers['X-Api-Secret'] = _apiSecret
@@ -81,13 +143,18 @@ class CentralBackupHelper {
         ..fields['active_students'] = stats.activeStudents.toString()
         ..fields['active_staff'] = stats.activeStaff.toString()
         ..fields['license_expiry'] = licenseExpiry ?? ''
-        ..files.add(await http.MultipartFile.fromPath(
+        // Sent in pieces so the Online Backup screen can show how far it got.
+        ..files.add(http.MultipartFile(
           'backup',
-          filePath,
+          BackupProgressTracker.countedUpload(fileBytes, BackupProgressTracker.central),
+          fileBytes.length,
           filename: p.basename(filePath),
         ));
 
-      final streamedResponse = await request.send().timeout(const Duration(seconds: 30));
+      // On timeout the client is closed (finally), which really stops the
+      // upload — a bare .timeout() only stopped waiting while it carried on.
+      final streamedResponse =
+          await client.send(request).timeout(_uploadTimeout(fileBytes.length));
       if (streamedResponse.statusCode != 200) {
         final body = await streamedResponse.stream.bytesToString();
         debugPrint('[CentralBackup] server rejected upload: HTTP ${streamedResponse.statusCode} — $body');
@@ -108,8 +175,17 @@ class CentralBackupHelper {
       debugPrint('[CentralBackup] upload threw: $e');
       debugPrint('$st');
       return {'success': false, 'message': 'Upload failed: $e'};
+    } finally {
+      client.close();
+      BackupProgressTracker.central.value = null;
     }
   }
+
+  /// How long an upload may take before it is given up: a minute for the
+  /// server to answer, plus time to send the file at a slow ~25 KB/s. A
+  /// fixed 30 s limit "timed out" larger databases on slow connections.
+  static Duration _uploadTimeout(int bytes) =>
+      Duration(seconds: 60 + bytes ~/ (25 * 1024));
 
   /// Silent background push. Safe to call after any significant DB write.
   /// Never runs on a Read-Only device — its active database may be a
@@ -120,12 +196,17 @@ class CentralBackupHelper {
     if (await SchoolSyncRegistry.isReadOnlyMode()) {
       return {'success': false, 'message': 'This device is in Read-Only mode.'};
     }
+    final startedAt = DateTime.now();
     if (!await hasInternetConnection()) {
       debugPrint('[CentralBackup] aborted: no network interface active');
-      return {'success': false, 'message': 'No internet connection detected on this device.'};
+      const message = 'No internet connection detected on this device.';
+      await _recordAttempt(startedAt, error: message);
+      return {'success': false, 'message': message};
     }
 
     try {
+      BackupProgressTracker.central.value =
+          const BackupProgress(BackupStage.preparing);
       final database = await DatabaseHelper().database;
 
       final dir = await getTemporaryDirectory();
@@ -144,14 +225,17 @@ class CentralBackupHelper {
       // tempPath is freshly timestamped each call so that never collides.
       await snapshotDatabaseTo(database, tempPath);
 
-      final result = await _uploadBackupWithReason(tempPath);
+      final result = await _uploadBackupWithReason(tempPath, startedAt: startedAt);
       try {
         File(tempPath).deleteSync();
       } catch (_) {}
       return result;
     } catch (e) {
+      BackupProgressTracker.central.value = null;
       debugPrint('[CentralBackup] auto-upload threw: $e');
-      return {'success': false, 'message': 'Sync failed: $e'};
+      final message = 'Sync failed: $e';
+      await _recordAttempt(startedAt, error: message);
+      return {'success': false, 'message': message};
     }
   }
 

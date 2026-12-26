@@ -1,11 +1,15 @@
 // lib/utils/google_drive_backup_helper.dart
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'backup_progress.dart';
+import 'backup_reminder_helper.dart';
 import 'windows_google_auth.dart';
 
 /// Google Drive backup helper for uploading database backups
@@ -48,6 +52,61 @@ class GoogleDriveBackupHelper {
   static bool get _isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
+  // ── Expired sign-in (drives the "Reconnect Google" banner) ────────────────
+  // Desktop: WindowsGoogleAuth tracks it. Android/iOS: remembered here — the
+  // account last signed in on this device, and whether Google has since
+  // refused it (signed out on the phone, access revoked, account removed).
+  static const String _kMobileAccountEmail = 'gdrive_mobile_account_email';
+  static const String _kMobileSignInExpired = 'gdrive_mobile_sign_in_expired';
+
+  /// Why the last mobile auth attempt failed, when it was the sign-in.
+  static String? _mobileAuthFailureMessage;
+
+  /// Bumped when the mobile sign-in is made, lost or removed, so open
+  /// screens can show or hide the reconnect banner straight away. (Desktop
+  /// uses [WindowsGoogleAuth.authChanged].)
+  static final ValueNotifier<int> authChanged = ValueNotifier<int>(0);
+
+  /// True once Google has refused the sign-in this device was using: only
+  /// signing in again will make Drive backups work.
+  static Future<bool> isSignInExpired() async {
+    if (_isDesktop) return WindowsGoogleAuth.isSignInExpired();
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kMobileSignInExpired) ?? false;
+  }
+
+  static Future<void> _rememberMobileSignIn(String email) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kMobileAccountEmail, email);
+      if (prefs.getBool(_kMobileSignInExpired) ?? false) {
+        await prefs.remove(_kMobileSignInExpired);
+        authChanged.value++;
+      }
+    } catch (_) {}
+  }
+
+  /// Only counts when this device had a sign-in to lose — a phone that was
+  /// never signed in just shows the normal "Sign in with Google" button.
+  static Future<void> _markMobileSignInExpired() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(_kMobileAccountEmail) == null) return;
+      if (prefs.getBool(_kMobileSignInExpired) ?? false) return;
+      await prefs.setBool(_kMobileSignInExpired, true);
+      authChanged.value++;
+    } catch (_) {}
+  }
+
+  static Future<void> _forgetMobileSignIn() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kMobileAccountEmail);
+      await prefs.remove(_kMobileSignInExpired);
+      authChanged.value++;
+    } catch (_) {}
+  }
+
   /// Check if user is currently signed in.
   /// Attempts a silent sign-in first to restore sessions after app restart.
   static Future<bool> isSignedIn() async {
@@ -57,9 +116,18 @@ class GoogleDriveBackupHelper {
       // Reaches accounts.google.com — on a network with no internet uplink
       // this never resolves on its own, which would stall the home screen.
       final account = await _googleSignIn
-          .signInSilently()
+          .signInSilently(suppressErrors: false)
           .timeout(const Duration(seconds: 5));
-      return account != null;
+      if (account == null) return false;
+      await _rememberMobileSignIn(account.email);
+      return true;
+    } on PlatformException catch (e) {
+      // "Sign-in required": the saved sign-in is gone for good. Network
+      // errors (and timeouts, below) leave it alone — it may work later.
+      if (e.code == GoogleSignIn.kSignInRequiredError) {
+        await _markMobileSignInExpired();
+      }
+      return false;
     } catch (_) {
       return false;
     }
@@ -91,6 +159,7 @@ class GoogleDriveBackupHelper {
         };
       }
 
+      await _rememberMobileSignIn(account.email);
       return {
         'success': true,
         'message': 'Signed in successfully',
@@ -111,20 +180,84 @@ class GoogleDriveBackupHelper {
       return;
     }
     await _googleSignIn.signOut();
+    await _forgetMobileSignIn();
   }
 
   /// Get authenticated HTTP client for Drive API
   static Future<http.Client?> _getAuthenticatedClient() async {
     if (_isDesktop) return WindowsGoogleAuth.getAuthenticatedClient();
+    _mobileAuthFailureMessage = null;
     final account = _googleSignIn.currentUser;
     if (account == null) return null;
 
-    final authHeaders = await account.authHeaders;
+    final Map<String, String> authHeaders;
+    try {
+      authHeaders = await account.authHeaders;
+    } on PlatformException catch (e) {
+      // Google wants the user to approve access again (or they refused):
+      // the sign-in no longer works until they reconnect.
+      if (e.code == GoogleSignInAccount.kUserRecoverableAuthError ||
+          e.code == GoogleSignInAccount.kFailedToRecoverAuthError) {
+        await _markMobileSignInExpired();
+        _mobileAuthFailureMessage =
+            'Google sign-in has expired. Tap "Reconnect Google" to resume Drive backups.';
+        return null;
+      }
+      rethrow;
+    }
     return _GoogleAuthClient(authHeaders);
   }
 
-  /// Upload backup file to Google Drive
+  /// Why the last [_getAuthenticatedClient] call returned null, if known.
+  static String? get _lastAuthFailureMessage => _isDesktop
+      ? WindowsGoogleAuth.lastFailureMessage
+      : _mobileAuthFailureMessage;
+
+  // ── Last Drive upload outcome (shown on the Online Backup screen) ─────────
+  static const String _driveLastAttemptPref = 'gdrive_upload_last_attempt_at';
+  static const String _driveLastErrorPref = 'gdrive_upload_last_error';
+
+  /// Bumped after every Drive upload attempt so open screens can refresh.
+  static final ValueNotifier<int> uploadEvent = ValueNotifier<int>(0);
+
+  /// Last Drive upload attempt and its error (null when it succeeded).
+  /// The last success time is [BackupReminderHelper.getLastOnlineBackup].
+  static Future<({DateTime? lastAttemptAt, String? lastError})> getUploadStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      lastAttemptAt: DateTime.tryParse(prefs.getString(_driveLastAttemptPref) ?? ''),
+      lastError: prefs.getString(_driveLastErrorPref),
+    );
+  }
+
+  /// Saves [result]'s outcome for the status panel and returns it unchanged.
+  static Future<Map<String, dynamic>> _recordUpload(Map<String, dynamic> result) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now();
+      await prefs.setString(_driveLastAttemptPref, now.toIso8601String());
+      if (result['success'] == true) {
+        await prefs.remove(_driveLastErrorPref);
+        await BackupReminderHelper.recordOnlineBackup(now);
+      } else {
+        await prefs.setString(_driveLastErrorPref, '${result['message']}');
+      }
+    } catch (_) {}
+    uploadEvent.value++;
+    return result;
+  }
+
+  /// Upload backup file to Google Drive. Reports into
+  /// [BackupProgressTracker.drive] while uploading.
   static Future<Map<String, dynamic>> uploadBackupToDrive(String filePath) async {
+    try {
+      return await _recordUpload(await _uploadBackupToDrive(filePath));
+    } finally {
+      BackupProgressTracker.drive.value = null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _uploadBackupToDrive(String filePath) async {
     try {
       // Check if signed in
       if (!await isSignedIn()) {
@@ -139,7 +272,7 @@ class GoogleDriveBackupHelper {
       if (client == null) {
         return {
           'success': false,
-          'message': 'Failed to authenticate with Google',
+          'message': _lastAuthFailureMessage ?? 'Failed to authenticate with Google',
         };
       }
 
@@ -172,9 +305,10 @@ class GoogleDriveBackupHelper {
         driveFile.parents = [folderId];
       }
 
-      // Upload file
+      // Upload file, in pieces so the Online Backup screen can show how
+      // far it got
       final media = drive.Media(
-        Stream.value(fileBytes),
+        BackupProgressTracker.countedUpload(fileBytes, BackupProgressTracker.drive),
         fileBytes.length,
       );
 

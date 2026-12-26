@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -32,8 +33,24 @@ class WindowsGoogleAuth {
   static const _kRefreshToken = 'win_google_refresh_token';
   static const _kExpiry = 'win_google_token_expiry';
   static const _kEmail = 'win_google_email';
+  static const _kExpired = 'win_google_sign_in_expired';
+
+  /// Why the last [getAuthenticatedClient] call returned null, in words a
+  /// school admin can act on. Null after a successful call.
+  static String? lastFailureMessage;
+
+  /// Bumped when Google rejects the saved sign-in (`invalid_grant`), and on
+  /// every sign-in / sign-out, so open screens can react straight away.
+  static final authChanged = ValueNotifier<int>(0);
 
   // ── Public API ─────────────────────────────────────────────────────────────
+
+  /// True once Google has refused the saved sign-in: only signing in again
+  /// will make Drive backups work.
+  static Future<bool> isSignInExpired() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kExpired) ?? false;
+  }
 
   static Future<bool> isSignedIn() async {
     final prefs = await SharedPreferences.getInstance();
@@ -60,12 +77,19 @@ class WindowsGoogleAuth {
     await prefs.remove(_kRefreshToken);
     await prefs.remove(_kExpiry);
     await prefs.remove(_kEmail);
+    await prefs.remove(_kExpired);
+    authChanged.value++;
   }
 
-  /// Returns an HTTP client with a valid Bearer token attached.
+  /// Returns an HTTP client with a valid Bearer token attached, or null with
+  /// the reason in [lastFailureMessage].
   static Future<http.Client?> getAuthenticatedClient() async {
+    lastFailureMessage = null;
     final token = await _getValidAccessToken();
-    if (token == null) return null;
+    if (token == null) {
+      lastFailureMessage ??= 'Failed to authenticate with Google';
+      return null;
+    }
     return _BearerClient(token);
   }
 
@@ -162,6 +186,9 @@ class WindowsGoogleAuth {
       expiresIn: expiresIn,
       email: email,
     );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kExpired);
+    authChanged.value++;
 
     return {'success': true, 'message': 'Signed in successfully', 'email': email ?? ''};
   }
@@ -197,8 +224,26 @@ class WindowsGoogleAuth {
           'refresh_token': refreshToken,
           'grant_type': 'refresh_token',
         },
-      );
-      if (resp.statusCode != 200) return null;
+      ).timeout(const Duration(seconds: 30));
+      if (resp.statusCode != 200) {
+        String? error;
+        try {
+          error = (jsonDecode(resp.body) as Map<String, dynamic>)['error'] as String?;
+        } catch (_) {}
+        if (error == 'invalid_grant') {
+          // Expired (7-day limit while the Google app is in Testing),
+          // revoked, or pushed out by newer sign-ins. Dead for good.
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_kExpired, true);
+          lastFailureMessage =
+              'Google sign-in has expired. Click "Reconnect Google" (or sign in again) to resume Drive backups.';
+          authChanged.value++;
+        } else {
+          lastFailureMessage =
+              'Google refused the sign-in refresh (HTTP ${resp.statusCode}${error != null ? ': $error' : ''}). Try again later.';
+        }
+        return null;
+      }
 
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       final newToken = data['access_token'] as String?;
@@ -208,6 +253,9 @@ class WindowsGoogleAuth {
       await _storeTokens(accessToken: newToken, expiresIn: expiresIn);
       return newToken;
     } catch (_) {
+      // No internet / DNS / timeout — the saved sign-in is still fine.
+      lastFailureMessage =
+          'Could not reach Google (check the internet connection). Your sign-in is still saved — try again shortly.';
       return null;
     }
   }
