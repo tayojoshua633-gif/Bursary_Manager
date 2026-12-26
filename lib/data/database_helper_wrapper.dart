@@ -1488,6 +1488,50 @@ class DatabaseHelperWrapper {
   }
 
   // ========================================
+  // SCHOOL DIVISIONS
+  // ========================================
+
+  Future<List<Map<String, dynamic>>> getAllSchoolDivisions() async {
+    final repo = await _repository;
+    return repo.getAllSchoolDivisions();
+  }
+
+  Future<int> insertSchoolDivision(Map<String, dynamic> data) async {
+    final repo = await _repository;
+    return repo.insertSchoolDivision(data);
+  }
+
+  Future<int> updateSchoolDivision(int id, Map<String, dynamic> data) async {
+    final repo = await _repository;
+    return repo.updateSchoolDivision(id, data);
+  }
+
+  Future<int> deleteSchoolDivision(int id) async {
+    final repo = await _repository;
+    return repo.deleteSchoolDivision(id);
+  }
+
+  Future<List<Map<String, dynamic>>> getClassesByDivision(int divisionId) async {
+    final repo = await _repository;
+    return repo.getClassesByDivision(divisionId);
+  }
+
+  Future<void> setDivisionClasses(int divisionId, List<int> classIds) async {
+    final repo = await _repository;
+    return repo.setDivisionClasses(divisionId, classIds);
+  }
+
+  Future<void> restoreDefaultDivisions() async {
+    final repo = await _repository;
+    return repo.restoreDefaultDivisions();
+  }
+
+  Future<Map<String, dynamic>?> getDivisionByClass(int classId) async {
+    final repo = await _repository;
+    return repo.getDivisionByClass(classId);
+  }
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 

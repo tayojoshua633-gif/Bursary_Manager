@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/school_profile/school_profile_screen.dart';
 import '../screens/classes/class_list_screen.dart';
+import '../screens/classes/school_division_screen.dart';
 import '../screens/sessions/session_term_management_screen.dart';
 import '../screens/students/student_list_screen.dart';
 import '../screens/students/new_students_screen.dart';
@@ -149,6 +150,14 @@ class MenuData {
               color: Colors.deepPurple,
               permissionModule: 'classes_manage',
               pageBuilder: (_) => const ClassListScreen(),
+            ),
+            SidebarMenuItem(
+              id: 'school_management/divisions',
+              title: 'School Divisions',
+              icon: Icons.account_tree_outlined,
+              color: Colors.deepPurple,
+              permissionModule: 'classes_arms',
+              pageBuilder: (_) => const SchoolDivisionScreen(),
             ),
             SidebarMenuItem(
               id: 'school_management/sessions',

@@ -812,6 +812,19 @@ abstract class DataRepository {
   Future<List<Map<String, dynamic>>> getGrantReport({String? term, String? session});
 
   // ========================================
+  // SCHOOL DIVISIONS
+  // ========================================
+
+  Future<List<Map<String, dynamic>>> getAllSchoolDivisions();
+  Future<int> insertSchoolDivision(Map<String, dynamic> data);
+  Future<int> updateSchoolDivision(int id, Map<String, dynamic> data);
+  Future<int> deleteSchoolDivision(int id);
+  Future<List<Map<String, dynamic>>> getClassesByDivision(int divisionId);
+  Future<void> setDivisionClasses(int divisionId, List<int> classIds);
+  Future<void> restoreDefaultDivisions();
+  Future<Map<String, dynamic>?> getDivisionByClass(int classId);
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 

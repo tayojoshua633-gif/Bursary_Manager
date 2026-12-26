@@ -1877,6 +1877,60 @@ class RemoteDataSource implements DataRepository {
   }
 
   // ========================================
+  // SCHOOL DIVISIONS
+  // ========================================
+
+  @override
+  Future<List<Map<String, dynamic>>> getAllSchoolDivisions() async {
+    final response = await _request('GET', '/api/divisions');
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  @override
+  Future<int> insertSchoolDivision(Map<String, dynamic> data) async {
+    final response = await _request('POST', '/api/divisions', body: data);
+    return response['id'];
+  }
+
+  @override
+  Future<int> updateSchoolDivision(int id, Map<String, dynamic> data) async {
+    await _request('PUT', '/api/divisions/$id', body: data);
+    return 1;
+  }
+
+  @override
+  Future<int> deleteSchoolDivision(int id) async {
+    await _request('DELETE', '/api/divisions/$id');
+    return 1;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getClassesByDivision(int divisionId) async {
+    final response = await _request('GET', '/api/divisions/$divisionId/classes');
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  @override
+  Future<void> setDivisionClasses(int divisionId, List<int> classIds) async {
+    await _request('POST', '/api/divisions/$divisionId/classes', body: {'classIds': classIds});
+  }
+
+  @override
+  Future<void> restoreDefaultDivisions() async {
+    await _request('POST', '/api/divisions/restore-defaults');
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getDivisionByClass(int classId) async {
+    try {
+      final response = await _request('GET', '/api/divisions/by-class/$classId');
+      return response != null ? Map<String, dynamic>.from(response) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 

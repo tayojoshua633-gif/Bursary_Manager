@@ -2032,6 +2032,34 @@ class LocalDataSource implements DataRepository {
   Future<List<Map<String, dynamic>>> getGrantReport({String? term, String? session}) => _db.getGrantReport(term: term, session: session);
 
   // ========================================
+  // SCHOOL DIVISIONS
+  // ========================================
+
+  @override
+  Future<List<Map<String, dynamic>>> getAllSchoolDivisions() => _db.getAllSchoolDivisions();
+
+  @override
+  Future<int> insertSchoolDivision(Map<String, dynamic> data) => _db.insertSchoolDivision(data);
+
+  @override
+  Future<int> updateSchoolDivision(int id, Map<String, dynamic> data) => _db.updateSchoolDivision(id, data);
+
+  @override
+  Future<int> deleteSchoolDivision(int id) => _db.deleteSchoolDivision(id);
+
+  @override
+  Future<List<Map<String, dynamic>>> getClassesByDivision(int divisionId) => _db.getClassesByDivision(divisionId);
+
+  @override
+  Future<void> setDivisionClasses(int divisionId, List<int> classIds) => _db.setDivisionClasses(divisionId, classIds);
+
+  @override
+  Future<void> restoreDefaultDivisions() => _db.restoreDefaultDivisions();
+
+  @override
+  Future<Map<String, dynamic>?> getDivisionByClass(int classId) => _db.getDivisionByClass(classId);
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 

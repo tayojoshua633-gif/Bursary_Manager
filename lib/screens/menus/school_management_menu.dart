@@ -5,6 +5,7 @@ import '../../utils/display_settings_helper.dart';
 import '../../navigation/sidebar_scaffold.dart';
 import '../school_profile/school_profile_screen.dart';
 import '../classes/class_list_screen.dart';
+import '../classes/school_division_screen.dart';
 import '../sessions/session_term_management_screen.dart';
 
 class SchoolManagementMenu extends StatelessWidget {
@@ -48,6 +49,16 @@ class SchoolManagementMenu extends StatelessWidget {
             color: Colors.orange,
             page: const ClassListScreen(),
             pageId: 'school_management/classes',
+          ),
+          _permissionMenuCard(
+            context,
+            module: 'classes_arms',
+            title: 'School Divisions',
+            subtitle: 'Sections & levels',
+            icon: Icons.account_tree_outlined,
+            color: Colors.deepPurple,
+            page: const SchoolDivisionScreen(),
+            pageId: 'school_management/divisions',
           ),
           _permissionMenuCard(
             context,

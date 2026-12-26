@@ -4625,6 +4625,119 @@ class DatabaseHelper {
   }
 
   // ------------------------------------------------------------------
+  // SCHOOL DIVISIONS (sections like Primary, JSS, SSS) + class allocations
+  // Tables are created in _createCATables; ported from DSM.
+  // ------------------------------------------------------------------
+  static const List<Map<String, String>> _defaultDivisions = [
+    {'name': 'Pre-Primary School', 'description': 'Early Childhood Education'},
+    {'name': 'Primary School', 'description': '6 Years Basic Education with PSLC'},
+    {'name': 'Junior Secondary School', 'description': '3 Years Basic Education with BECE'},
+    {'name': 'Senior Secondary School', 'description': '3 Years Senior School with SSCE'},
+  ];
+
+  /// Restore default school divisions (adds missing ones, does not delete custom)
+  Future<void> restoreDefaultDivisions() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    final existing = await db.query('school_divisions');
+    final existingNames = existing.map((d) => d['name'] as String).toSet();
+
+    for (var i = 0; i < _defaultDivisions.length; i++) {
+      final div = _defaultDivisions[i];
+      if (!existingNames.contains(div['name'])) {
+        await db.insert('school_divisions', {
+          'name': div['name'],
+          'description': div['description'],
+          'sortOrder': i,
+          'createdAt': now,
+        });
+      } else {
+        await db.update('school_divisions',
+            {'description': div['description'], 'sortOrder': i},
+            where: 'name = ?', whereArgs: [div['name']]);
+      }
+    }
+  }
+
+  Future<int> insertSchoolDivision(Map<String, dynamic> division) async {
+    final db = await database;
+    return db.insert('school_divisions', {
+      'name': division['name'],
+      'description': division['description'],
+      'sortOrder': division['sortOrder'] ?? 0,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getAllSchoolDivisions() async {
+    final db = await database;
+    return db.query('school_divisions', orderBy: 'sortOrder ASC, name ASC');
+  }
+
+  Future<Map<String, dynamic>?> getSchoolDivisionById(int id) async {
+    final db = await database;
+    final rows = await db.query('school_divisions', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isNotEmpty ? rows.first : null;
+  }
+
+  Future<int> updateSchoolDivision(int id, Map<String, dynamic> division) async {
+    final db = await database;
+    return db.update('school_divisions', {
+      if (division.containsKey('name')) 'name': division['name'],
+      if (division.containsKey('description')) 'description': division['description'],
+      if (division.containsKey('sortOrder')) 'sortOrder': division['sortOrder'],
+    }, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deleteSchoolDivision(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      // Explicit delete - don't rely on FK cascade being enabled.
+      await txn.delete('division_class_allocations', where: 'divisionId = ?', whereArgs: [id]);
+      return txn.delete('school_divisions', where: 'id = ?', whereArgs: [id]);
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getClassesByDivision(int divisionId) async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT dca.*, c.name as className FROM division_class_allocations dca
+      JOIN classes c ON c.id = dca.classId
+      WHERE dca.divisionId = ?
+      ORDER BY c.name ASC
+    ''', [divisionId]);
+  }
+
+  Future<Map<String, dynamic>?> getDivisionByClass(int classId) async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT sd.* FROM school_divisions sd
+      JOIN division_class_allocations dca ON dca.divisionId = sd.id
+      WHERE dca.classId = ?
+      LIMIT 1
+    ''', [classId]);
+    return rows.isNotEmpty ? rows.first : null;
+  }
+
+  /// Replaces the classes in [divisionId]. A class can belong to only one
+  /// division, so each selected class is removed from any other first.
+  Future<void> setDivisionClasses(int divisionId, List<int> classIds) async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.delete('division_class_allocations', where: 'divisionId = ?', whereArgs: [divisionId]);
+      for (final classId in classIds) {
+        await txn.delete('division_class_allocations', where: 'classId = ?', whereArgs: [classId]);
+        await txn.insert('division_class_allocations', {
+          'divisionId': divisionId,
+          'classId': classId,
+          'createdAt': now,
+        });
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
   // TRANSPORTATION
   // ------------------------------------------------------------------
   static const String _kTransportFeeItemName = 'Transportation';

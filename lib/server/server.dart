@@ -29,6 +29,7 @@ import 'routes/stock_routes.dart';
 import 'routes/sales_routes.dart';
 import 'routes/transport_routes.dart';
 import 'routes/grants_routes.dart';
+import 'routes/school_divisions_routes.dart';
 
 class ConnectedClient {
   final String ipAddress;
@@ -231,6 +232,9 @@ class BursaryServer {
 
     final transportRoutes = TransportRoutes();
     protectedRouter.mount('/api/transport/', transportRoutes.router.call);
+
+    final schoolDivisionsRoutes = SchoolDivisionsRoutes();
+    protectedRouter.mount('/api/divisions/', schoolDivisionsRoutes.router.call);
 
     final grantsRoutes = GrantsRoutes();
     protectedRouter.mount('/api/grants/', grantsRoutes.router.call);
