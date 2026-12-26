@@ -122,6 +122,7 @@ class _NewStudentsScreenState extends State<NewStudentsScreen>
         // Check if any fee item contains "registration" or "reg" (same logic as termly report)
         bool hasRegistrationFee = false;
         for (var item in breakdown) {
+          if (item['grantEnrolmentId'] != null) continue; // grant line
           final label = (item['label'] ?? '').toString().toLowerCase();
           if (label.contains('registration') ||
               label.contains('reg. fee') ||

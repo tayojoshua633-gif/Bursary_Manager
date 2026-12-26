@@ -16,6 +16,7 @@ import '../new_intake/item_disbursement_menu.dart';
 import '../billing/debt_notification_hub_screen.dart';
 import '../billing/virtual_ledger_screen.dart';
 import 'fee_tracker_menu.dart';
+import '../grants/grants_menu.dart';
 
 class BillsPaymentMenu extends StatelessWidget {
   final Map<String, dynamic> currentUser;
@@ -148,6 +149,16 @@ class BillsPaymentMenu extends StatelessWidget {
             color: Colors.blueGrey,
             page: FeeTrackerMenu(currentUser: currentUser),
             pageId: 'bills_payment/fee_tracker',
+          ),
+          _permissionMenuCard(
+            context,
+            module: 'fee_items_manage',
+            title: 'Grants & Scholarships',
+            subtitle: 'Scholarships, waivers & sponsor grants',
+            icon: Icons.volunteer_activism_outlined,
+            color: Colors.teal,
+            page: GrantsMenu(currentUser: currentUser),
+            pageId: 'bills_payment/grants',
           ),
           _permissionMenuCard(
             context,

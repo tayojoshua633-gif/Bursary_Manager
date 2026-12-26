@@ -168,7 +168,8 @@ class _TrackFeeItemScreenState extends State<TrackFeeItemScreen>
             session: _session,
           );
 
-          final breakdown = await _db.getBillBreakdown(billId);
+          // Grants are netted off the fee they reduce.
+          final breakdown = FeePriorityHelper.netOfGrants(await _db.getBillBreakdown(billId));
 
           // Also fetch fee names via JOIN for breakdown items not in lookup
           final db = await _db.database;
@@ -180,7 +181,7 @@ class _TrackFeeItemScreenState extends State<TrackFeeItemScreen>
               fi.name as feeItemName
             FROM student_fee_breakdown sfb
             LEFT JOIN fee_items fi ON sfb.feeItemId = fi.id
-            WHERE sfb.billId = ?
+            WHERE sfb.billId = ? AND sfb.grantEnrolmentId IS NULL
             ORDER BY sfb.id ASC
           ''', [billId]);
 

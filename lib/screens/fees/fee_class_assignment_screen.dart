@@ -747,7 +747,10 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
       debugPrint('   Student $studentId: ${breakdown.length} fee items in breakdown');
 
       // Check if this bill has custom adjustments by comparing with new class fees
-      if (_hasCustomAdjustments(breakdown, newFeeRows)) {
+      // Grant ("Less: ...") lines are not custom fee adjustments.
+      final feeLines =
+          breakdown.where((r) => r['grantEnrolmentId'] == null).toList();
+      if (_hasCustomAdjustments(feeLines, newFeeRows)) {
         customCount++;
         debugPrint('   ✓ Student $studentId has custom adjustments');
       }
@@ -1137,6 +1140,12 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
       }
     }
 
+    // Grants & Scholarships: fees changed, so recalculate grant lines.
+    if (results.isNotEmpty) {
+      await _db.applyGrantsToBills(
+          results.map((r) => r['billId'] as int).toList());
+    }
+
     return updatedCount;
   }
 
@@ -1254,6 +1263,12 @@ class _FeeClassAssignmentScreenState extends State<FeeClassAssignmentScreen> {
         updatedCount++;
         debugPrint('   Updated bill $billId total: ₦$currentTotal → ₦$newTotal');
       }
+    }
+
+    // Grants & Scholarships: fees changed, so recalculate grant lines.
+    if (results.isNotEmpty) {
+      await _db.applyGrantsToBills(
+          results.map((r) => r['billId'] as int).toList());
     }
 
     return updatedCount;

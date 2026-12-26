@@ -68,6 +68,10 @@ import '../screens/transportation/route_students_screen.dart';
 import '../screens/fee_tracker/set_bill_priority_screen.dart';
 import '../screens/fee_tracker/track_fee_item_screen.dart';
 import '../screens/fee_tracker/payment_progression_screen.dart';
+import '../screens/grants/grants_menu.dart';
+import '../screens/grants/grant_schemes_screen.dart';
+import '../screens/grants/grant_beneficiaries_screen.dart';
+import '../screens/grants/grants_report_screen.dart';
 import '../screens/menus/reports_menu.dart';
 import '../screens/menus/stock_sales_menu.dart';
 import '../screens/menus/expenditure_menu.dart';
@@ -376,6 +380,39 @@ class MenuData {
                   color: Colors.green,
                   permissionModule: 'fee_tracker',
                   pageBuilder: (_) => const PaymentProgressionScreen(),
+                ),
+              ],
+            ),
+            SidebarMenuItem(
+              id: 'bills_payment/grants',
+              title: 'Grants & Scholarships',
+              icon: Icons.volunteer_activism_outlined,
+              color: Colors.teal,
+              pageBuilder: (user) => GrantsMenu(currentUser: user),
+              children: [
+                SidebarMenuItem(
+                  id: 'bills_payment/grants/schemes',
+                  title: 'Grant Schemes',
+                  icon: Icons.volunteer_activism_outlined,
+                  color: Colors.teal,
+                  permissionModule: 'fee_items_manage',
+                  pageBuilder: (_) => const GrantSchemesScreen(),
+                ),
+                SidebarMenuItem(
+                  id: 'bills_payment/grants/beneficiaries',
+                  title: 'Beneficiaries',
+                  icon: Icons.groups_outlined,
+                  color: Colors.indigo,
+                  permissionModule: 'fee_items_manage',
+                  pageBuilder: (user) => GrantBeneficiariesScreen(currentUser: user),
+                ),
+                SidebarMenuItem(
+                  id: 'bills_payment/grants/report',
+                  title: 'Grants Report',
+                  icon: Icons.assessment_outlined,
+                  color: Colors.orange,
+                  permissionModule: 'fee_items_manage',
+                  pageBuilder: (_) => const GrantsReportScreen(),
                 ),
               ],
             ),

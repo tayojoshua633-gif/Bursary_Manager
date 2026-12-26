@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
+import '../db/grants_db.dart';
 import 'repository.dart';
 
 class LocalDataSource implements DataRepository {
@@ -1992,6 +1993,43 @@ class LocalDataSource implements DataRepository {
     required int classId, int? armId,
     required String term, required String session,
   }) => _db.getExtraFeeItemsForClassArm(classId: classId, armId: armId, term: term, session: session);
+
+  // ========================================
+  // GRANTS & SCHOLARSHIPS
+  // ========================================
+
+  @override
+  Future<List<Map<String, dynamic>>> getGrantSchemes({bool activeOnly = false}) => _db.getGrantSchemes(activeOnly: activeOnly);
+
+  @override
+  Future<int> insertGrantScheme(Map<String, dynamic> data) => _db.insertGrantScheme(data);
+
+  @override
+  Future<int> updateGrantScheme(int id, Map<String, dynamic> data) => _db.updateGrantScheme(id, data);
+
+  @override
+  Future<int> deleteGrantScheme(int id) => _db.deleteGrantScheme(id);
+
+  @override
+  Future<List<Map<String, dynamic>>> getGrantEnrolments({int? schemeId, int? studentId}) => _db.getGrantEnrolments(schemeId: schemeId, studentId: studentId);
+
+  @override
+  Future<Map<String, dynamic>> insertGrantEnrolments(List<Map<String, dynamic>> rows) => _db.insertGrantEnrolments(rows);
+
+  @override
+  Future<int> updateGrantEnrolment(int id, Map<String, dynamic> data, {String? action, String? by}) => _db.updateGrantEnrolment(id, data, action: action, by: by);
+
+  @override
+  Future<int> deleteGrantEnrolment(int id) => _db.deleteGrantEnrolment(id);
+
+  @override
+  Future<List<Map<String, dynamic>>> previewGrantChanges(List<int> studentIds, {String? fromTerm, String? fromSession}) => _db.previewGrantChanges(studentIds, fromTerm: fromTerm, fromSession: fromSession);
+
+  @override
+  Future<int> applyGrantsToBills(List<int> billIds) => _db.applyGrantsToBills(billIds);
+
+  @override
+  Future<List<Map<String, dynamic>>> getGrantReport({String? term, String? session}) => _db.getGrantReport(term: term, session: session);
 
   // ========================================
   // TRANSPORTATION

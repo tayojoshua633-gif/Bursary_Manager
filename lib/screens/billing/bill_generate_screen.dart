@@ -46,13 +46,18 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
 
   int? _billId;
   List<_FeeLine> _lines = [];
+  // Grants & Scholarships "Less: ..." lines on the saved bill (read-only;
+  // recalculated by the database whenever the bill is saved).
+  List<Map<String, dynamic>> _grantLines = [];
+  double get _grantTotal => _grantLines.fold(
+      0.0, (sum, g) => sum + ((g['amount'] as num?)?.toDouble() ?? 0));
   bool _zeroBillMode = false;
 
   double _previousBalance = 0.0;
   double get _subtotal =>
       _lines.fold(0.0, (sum, e) => sum + (e.amount ?? 0));
 
-  double get _grandTotal => _subtotal + _previousBalance;
+  double get _grandTotal => _subtotal + _grantTotal + _previousBalance;
   Map<String, dynamic>? _currentUser;
 
   @override
@@ -117,6 +122,7 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
       // Reset any state left over from a previously viewed term/session
       _billId = null;
       _lines = [];
+      _grantLines = [];
       _usingClassDefaults = false;
       _zeroBillMode = false;
 
@@ -141,6 +147,7 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
             bi.feeItemId,
             bi.amount,
             bi.label as savedLabel,
+            bi.grantEnrolmentId,
             fi.name as feeItemName
           FROM student_fee_breakdown bi
           LEFT JOIN fee_items fi ON bi.feeItemId = fi.id
@@ -148,7 +155,16 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
           ORDER BY bi.id ASC
         ''', [_billId]);
 
+        _grantLines = breakdownRows
+            .where((b) => b['grantEnrolmentId'] != null)
+            .map((b) => {
+                  'label': b['savedLabel']?.toString() ?? 'Grant',
+                  'amount': (b['amount'] as num).toDouble(),
+                })
+            .toList();
+
         _lines = breakdownRows
+            .where((b) => b['grantEnrolmentId'] == null)
             .map<_FeeLine>((b) {
               // PRIORITY: Use fee_items.name first, fallback to saved label, then "Fee"
               final feeName = b['feeItemName']?.toString() ??
@@ -492,7 +508,8 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
 
     final bill = {
       'studentId': widget.studentId,
-      'totalAmount': _grandTotal,
+      // Grants are added back by the database when the bill is saved.
+      'totalAmount': _subtotal + _previousBalance,
       'previousBalance': _previousBalance,
       'term': _term,
       'session': _session,
@@ -1180,6 +1197,25 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
                         icon: Icons.calculate,
                         ds: ds,
                       ),
+                      if (_grantLines.isNotEmpty) ...[
+                        for (final g in _grantLines) ...[
+                          SizedBox(height: ds.cardPadding * 0.5),
+                          _totalRow(
+                            g['label'] as String,
+                            g['amount'] as double,
+                            color: Colors.teal,
+                            icon: Icons.volunteer_activism,
+                            ds: ds,
+                          ),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Grants are recalculated automatically when this bill is saved.',
+                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          ),
+                        ),
+                      ],
                       if (_previousBalance != 0) ...[
                         SizedBox(height: ds.cardPadding * 0.5),
                         _totalRow(

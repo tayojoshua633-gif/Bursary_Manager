@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/staff_loan.dart';
 import '../utils/password_helper.dart';
 import '../utils/admission_settings_helper.dart';
+import 'grants_db.dart';
 
 /// Thrown when adding a student would exceed the active license's
 /// maxStudents cap.
@@ -137,7 +138,10 @@ class DatabaseHelper {
   // v70: Added paidWithMonth to staff_salary_payments — earlier unpaid
   //      months whose salary was paid as arrears with a later month are
   //      closed and point at that month, so they can't be paid twice.
-  static const int _dbVersion = 70;
+  // v71: Grants & Scholarships — grant_schemes and grant_enrolments tables,
+  //      plus grantEnrolmentId/grantSchemeId/grantFeeItemId on
+  //      student_fee_breakdown for the negative "Less: ..." grant rows.
+  static const int _dbVersion = 71;
   static const String _defaultDbName = 'bursary_manager.db';
   // Which file the singleton currently points at — mutable (not const) so a
   // Read-Only device can switch between multiple linked schools' cached
@@ -1069,6 +1073,9 @@ class DatabaseHelper {
 
     // Continuous Assessment Portal tables
     await _createCATables(db);
+
+    // Grants & Scholarships
+    await createGrantTables(db);
 
     // Seed default data
     await db.insert('sessions', {'sessionName': '2025/2026', 'isActive': 1});
@@ -3016,6 +3023,11 @@ class DatabaseHelper {
       print('✅ v70: paidWithMonth (and loan repayment log) columns added');
     }
 
+    if (oldVersion < 71) {
+      await createGrantTables(db);
+      print('✅ v71: grant schemes/enrolments tables and grant breakdown columns added');
+    }
+
     // ensure session/term exists
     final sess = await db.query('sessions', limit: 1);
     if (sess.isEmpty) {
@@ -3805,6 +3817,7 @@ class DatabaseHelper {
           AND EXISTS (
             SELECT 1 FROM student_fee_breakdown f
             WHERE f.billId = b.id
+              AND f.grantEnrolmentId IS NULL
               AND (LOWER(COALESCE(f.label, '')) LIKE '%registration%'
                 OR LOWER(COALESCE(f.label, '')) LIKE '%reg. fee%'
                 OR LOWER(COALESCE(f.label, '')) LIKE '%reg fee%'
@@ -4547,6 +4560,9 @@ class DatabaseHelper {
       }
 
       for (final b in breakdown) {
+        // Grant rows are never saved from the caller's list; they are
+        // recalculated below from the student's grant enrolments.
+        if (b['grantEnrolmentId'] != null) continue;
         await txn.insert('student_fee_breakdown', {
           'billId': billId,
           'feeItemId': b['feeItemId'],
@@ -4554,6 +4570,9 @@ class DatabaseHelper {
           'label': b['label'],
         });
       }
+
+      // Grants & Scholarships: add "Less: ..." rows and lower the total.
+      await applyGrantsToBillTxn(txn, billId);
 
       return billId;
     });
@@ -4762,6 +4781,12 @@ class DatabaseHelper {
         'UPDATE student_bills SET totalAmount = totalAmount + ? WHERE id = ?',
         [fare, billId],
       );
+      // A grant may cover transport (or the earlier fare was reversed).
+      await applyGrantsToBillTxn(txn, billId);
+      if (existingAlloc.isNotEmpty) {
+        final prevBillId = existingAlloc.first['billId'] as int;
+        if (prevBillId != billId) await applyGrantsToBillTxn(txn, prevBillId);
+      }
 
       return txn.insert('student_transport_allocations', {
         'studentId': studentId,
@@ -4799,6 +4824,8 @@ class DatabaseHelper {
         where: 'billId = ? AND feeItemId = ?',
         whereArgs: [billId, feeItemId],
       );
+      // Drop any grant on the removed fare before deducting it.
+      await applyGrantsToBillTxn(txn, billId);
       await txn.rawUpdate(
         'UPDATE student_bills SET totalAmount = MAX(totalAmount - ?, previousBalance) WHERE id = ?',
         [fareCharged, billId],

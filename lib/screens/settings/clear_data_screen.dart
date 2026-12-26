@@ -144,6 +144,7 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
     await db.delete("students");
     await db.delete("student_bills");
     await db.delete("student_fee_breakdown");
+    await db.delete("grant_enrolments");
     await db.delete("payments");
     await db.delete("promotion_history");
 
@@ -419,6 +420,7 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
     await db.delete('student_bills', where: 'studentId IN ($placeholders)', whereArgs: studentIds);
     await db.delete('payments', where: 'studentId IN ($placeholders)', whereArgs: studentIds);
     await db.delete('promotion_history', where: 'studentId IN ($placeholders)', whereArgs: studentIds);
+    await db.delete('grant_enrolments', where: 'studentId IN ($placeholders)', whereArgs: studentIds);
     await db.delete('students', where: 'id IN ($placeholders)', whereArgs: studentIds);
 
     if (!mounted) return;

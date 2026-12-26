@@ -1429,6 +1429,65 @@ class DatabaseHelperWrapper {
   }
 
   // ========================================
+  // GRANTS & SCHOLARSHIPS
+  // ========================================
+
+  Future<List<Map<String, dynamic>>> getGrantSchemes({bool activeOnly = false}) async {
+    final repo = await _repository;
+    return repo.getGrantSchemes(activeOnly: activeOnly);
+  }
+
+  Future<int> insertGrantScheme(Map<String, dynamic> data) async {
+    final repo = await _repository;
+    return repo.insertGrantScheme(data);
+  }
+
+  Future<int> updateGrantScheme(int id, Map<String, dynamic> data) async {
+    final repo = await _repository;
+    return repo.updateGrantScheme(id, data);
+  }
+
+  Future<int> deleteGrantScheme(int id) async {
+    final repo = await _repository;
+    return repo.deleteGrantScheme(id);
+  }
+
+  Future<List<Map<String, dynamic>>> getGrantEnrolments({int? schemeId, int? studentId}) async {
+    final repo = await _repository;
+    return repo.getGrantEnrolments(schemeId: schemeId, studentId: studentId);
+  }
+
+  Future<Map<String, dynamic>> insertGrantEnrolments(List<Map<String, dynamic>> rows) async {
+    final repo = await _repository;
+    return repo.insertGrantEnrolments(rows);
+  }
+
+  Future<int> updateGrantEnrolment(int id, Map<String, dynamic> data, {String? action, String? by}) async {
+    final repo = await _repository;
+    return repo.updateGrantEnrolment(id, data, action: action, by: by);
+  }
+
+  Future<int> deleteGrantEnrolment(int id) async {
+    final repo = await _repository;
+    return repo.deleteGrantEnrolment(id);
+  }
+
+  Future<List<Map<String, dynamic>>> previewGrantChanges(List<int> studentIds, {String? fromTerm, String? fromSession}) async {
+    final repo = await _repository;
+    return repo.previewGrantChanges(studentIds, fromTerm: fromTerm, fromSession: fromSession);
+  }
+
+  Future<int> applyGrantsToBills(List<int> billIds) async {
+    final repo = await _repository;
+    return repo.applyGrantsToBills(billIds);
+  }
+
+  Future<List<Map<String, dynamic>>> getGrantReport({String? term, String? session}) async {
+    final repo = await _repository;
+    return repo.getGrantReport(term: term, session: session);
+  }
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 

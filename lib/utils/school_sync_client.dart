@@ -45,6 +45,7 @@ class SchoolSyncClient {
     'special_fee_items', 'special_class_fees', 'excluded_default_fees',
     'fee_priority',
     'student_bills', 'student_fee_breakdown',
+    'grant_schemes', 'grant_enrolments',
 
     // Payments
     'payments',

@@ -796,6 +796,22 @@ abstract class DataRepository {
   });
 
   // ========================================
+  // GRANTS & SCHOLARSHIPS
+  // ========================================
+
+  Future<List<Map<String, dynamic>>> getGrantSchemes({bool activeOnly = false});
+  Future<int> insertGrantScheme(Map<String, dynamic> data);
+  Future<int> updateGrantScheme(int id, Map<String, dynamic> data);
+  Future<int> deleteGrantScheme(int id);
+  Future<List<Map<String, dynamic>>> getGrantEnrolments({int? schemeId, int? studentId});
+  Future<Map<String, dynamic>> insertGrantEnrolments(List<Map<String, dynamic>> rows);
+  Future<int> updateGrantEnrolment(int id, Map<String, dynamic> data, {String? action, String? by});
+  Future<int> deleteGrantEnrolment(int id);
+  Future<List<Map<String, dynamic>>> previewGrantChanges(List<int> studentIds, {String? fromTerm, String? fromSession});
+  Future<int> applyGrantsToBills(List<int> billIds);
+  Future<List<Map<String, dynamic>>> getGrantReport({String? term, String? session});
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 

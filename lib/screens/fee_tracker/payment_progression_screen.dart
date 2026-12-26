@@ -158,7 +158,8 @@ class _PaymentProgressionScreenState extends State<PaymentProgressionScreen> {
         final double totalPaid = (raw['totalPaid'] as num?)?.toDouble() ?? 0.0;
 
         // Get bill breakdown for this student
-        final breakdown = await _db.getBillBreakdown(billId);
+        // Grants are netted off the fee they reduce.
+        final breakdown = FeePriorityHelper.netOfGrants(await _db.getBillBreakdown(billId));
 
         // Build prioritized fees list respecting Set Bill Priority order,
         // including the -2 "Student-Specific Extras" virtual slot.

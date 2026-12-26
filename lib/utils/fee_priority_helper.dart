@@ -2,6 +2,30 @@
 // Shared utility for Fee Tracker feature - computes payment progression against prioritized fees
 
 class FeePriorityHelper {
+  /// Removes grant ("Less: ...") rows from a bill breakdown and subtracts
+  /// each one from the fee it reduces (matched by grantFeeItemId), so
+  /// payment progression is judged against what the student actually owes.
+  static List<Map<String, dynamic>> netOfGrants(List<Map<String, dynamic>> breakdown) {
+    final fees = breakdown
+        .where((b) => b['grantEnrolmentId'] == null)
+        .map((b) => Map<String, dynamic>.from(b))
+        .toList();
+    for (final g in breakdown.where((b) => b['grantEnrolmentId'] != null)) {
+      double credit = -((g['amount'] as num?)?.toDouble() ?? 0);
+      final target = g['grantFeeItemId'];
+      for (final f in fees) {
+        if (credit <= 0) break;
+        if (f['feeItemId'] != target) continue;
+        final amount = (f['amount'] as num?)?.toDouble() ?? 0;
+        if (amount <= 0) continue;
+        final take = credit < amount ? credit : amount;
+        f['amount'] = amount - take;
+        credit -= take;
+      }
+    }
+    return fees;
+  }
+
   /// Apply payments to fee items in priority order.
   /// [prioritizedFees] must be sorted by priority (ascending).
   /// Each entry needs: 'feeItemId', 'feeName' (or 'label'), 'amount'.

@@ -32,6 +32,8 @@ class _SelectiveRestoreDialogState extends State<SelectiveRestoreDialog> {
     'class_fees': 'Fee assignments to classes',
     'student_bills': 'Generated bills for students',
     'student_fee_breakdown': 'Itemized bill details',
+    'grant_schemes': 'Grant & scholarship schemes',
+    'grant_enrolments': 'Students enrolled on grants & scholarships',
     'payments': 'Payment records and receipts',
     'expenses': 'Expense tracking records',
     'print_counters': 'Daily print count history (bills, receipts, payment history)',

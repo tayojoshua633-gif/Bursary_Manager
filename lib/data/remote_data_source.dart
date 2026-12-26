@@ -1802,6 +1802,81 @@ class RemoteDataSource implements DataRepository {
   }
 
   // ========================================
+  // GRANTS & SCHOLARSHIPS
+  // ========================================
+
+  @override
+  Future<List<Map<String, dynamic>>> getGrantSchemes({bool activeOnly = false}) async {
+    final response = await _request('GET', '/api/grants/schemes${activeOnly ? '?activeOnly=1' : ''}');
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  @override
+  Future<int> insertGrantScheme(Map<String, dynamic> data) async {
+    final response = await _request('POST', '/api/grants/schemes', body: data);
+    return response['id'];
+  }
+
+  @override
+  Future<int> updateGrantScheme(int id, Map<String, dynamic> data) async {
+    await _request('PUT', '/api/grants/schemes/$id', body: data);
+    return 1;
+  }
+
+  @override
+  Future<int> deleteGrantScheme(int id) async {
+    await _request('DELETE', '/api/grants/schemes/$id');
+    return 1;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getGrantEnrolments({int? schemeId, int? studentId}) async {
+    final response = await _request('POST', '/api/grants/enrolments/list',
+        body: {'schemeId': schemeId, 'studentId': studentId});
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  @override
+  Future<Map<String, dynamic>> insertGrantEnrolments(List<Map<String, dynamic>> rows) async {
+    final response = await _request('POST', '/api/grants/enrolments', body: {'rows': rows});
+    return Map<String, dynamic>.from(response);
+  }
+
+  @override
+  Future<int> updateGrantEnrolment(int id, Map<String, dynamic> data, {String? action, String? by}) async {
+    await _request('PUT', '/api/grants/enrolments/$id',
+        body: {'data': data, 'action': action, 'by': by});
+    return 1;
+  }
+
+  @override
+  Future<int> deleteGrantEnrolment(int id) async {
+    await _request('DELETE', '/api/grants/enrolments/$id');
+    return 1;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> previewGrantChanges(List<int> studentIds,
+      {String? fromTerm, String? fromSession}) async {
+    final response = await _request('POST', '/api/grants/preview',
+        body: {'studentIds': studentIds, 'fromTerm': fromTerm, 'fromSession': fromSession});
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  @override
+  Future<int> applyGrantsToBills(List<int> billIds) async {
+    final response = await _request('POST', '/api/grants/apply', body: {'billIds': billIds});
+    return (response['changed'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getGrantReport({String? term, String? session}) async {
+    final response = await _request('POST', '/api/grants/report',
+        body: {'term': term, 'session': session});
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  // ========================================
   // TRANSPORTATION
   // ========================================
 
