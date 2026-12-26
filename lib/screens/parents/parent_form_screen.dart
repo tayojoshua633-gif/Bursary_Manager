@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import '../../data/database_helper_wrapper.dart';
 import '../../models/parent.dart';
+import '../../utils/parent_record_helper.dart';
 import '../../widgets/quick_access_sidebar.dart';
 
 class ParentFormScreen extends StatefulWidget {
@@ -86,9 +87,33 @@ class _ParentFormScreenState extends State<ParentFormScreen> {
       } else {
         // Update existing parent
         await _db.updateParent(widget.parent!.id!, parentData);
+        // Keep the children's own parent details (and their link by phone 1)
+        // in step with the edited parent.
+        var linked = 0;
+        String? syncError;
+        try {
+          linked = await ParentRecordHelper.syncLinkedStudents(
+            _db,
+            oldPhone: widget.parent!.phoneNumber,
+            parentName: _parentNameCtrl.text,
+            phone: _phoneNumberCtrl.text,
+            email: _emailAddressCtrl.text,
+            address: _homeAddressCtrl.text,
+          );
+        } catch (e) {
+          debugPrint('Failed to update linked students: $e');
+          syncError = '$e';
+        }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Parent updated successfully!')),
+          SnackBar(
+            content: Text(syncError != null
+                ? 'Parent updated, but the linked students could not be updated: $syncError'
+                : linked > 0
+                    ? 'Parent updated successfully! $linked linked student(s) updated.'
+                    : 'Parent updated successfully!'),
+            backgroundColor: syncError != null ? Colors.orange : null,
+          ),
         );
       }
 

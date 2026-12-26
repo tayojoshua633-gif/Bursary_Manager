@@ -432,19 +432,15 @@ class _StockSalesMenuState extends State<StockSalesMenu> {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () async {
-          final screenSize = MediaQuery.of(context).size;
-          final showSidebar = screenSize.shortestSide >= 700;
           // Navigate to child screen
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => showSidebar
-                  ? SidebarScaffold(
-                      currentUser: widget.currentUser,
-                      currentPageId: pageId,
-                      child: page,
-                    )
-                  : page,
+              builder: (_) => SidebarScaffold(
+                currentUser: widget.currentUser,
+                currentPageId: pageId,
+                child: page,
+              ),
             ),
           );
           // Auto-refresh statistics when returning from child screen

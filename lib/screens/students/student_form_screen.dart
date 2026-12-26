@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/database_helper_wrapper.dart';
 import '../../models/student.dart';
 import '../../utils/navigation_helper.dart';
+import '../../utils/parent_record_helper.dart';
 import 'student_details_screen.dart';
 import '../../db/database_helper.dart' show StudentLimitExceededException;
 import '../../utils/backup_reminder_helper.dart';
@@ -14,9 +15,10 @@ import '../../utils/display_settings_helper.dart';
 import '../../utils/admission_settings_helper.dart';
 import '../../utils/write_guard.dart';
 import '../../utils/age_helper.dart';
-import '../../utils/nigeria_states_lgas.dart';
+import '../../utils/countries.dart';
 import '../../widgets/student_quick_actions_panel.dart';
 import '../../widgets/health_info_section.dart';
+import '../../widgets/nationality_fields.dart';
 
 class StudentFormScreen extends StatefulWidget {
   const StudentFormScreen({super.key});
@@ -79,46 +81,15 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
   // Guards against DOB<->Age listeners re-triggering each other.
   bool _syncingDobAge = false;
 
-  // State/LGA dropdown selections, used when Nationality is Nigeria.
-  String? _selectedState;
-  String? _selectedLga;
-
-  bool get _isNigeria =>
-      _nationalityCtrl.text.trim().toLowerCase() == 'nigeria';
-
   @override
   void initState() {
     super.initState();
     WriteGuard.enforce(context);
-    _nationalityCtrl.text = "Nigeria"; // Default nationality (editable)
+    _nationalityCtrl.text = Countries.nigeria; // Default nationality
     _surnameCtrl.addListener(_syncParentNameFromSurname);
     _addressCtrl.addListener(_syncParentAddressFromHomeAddress);
     _ageCtrl.addListener(_syncDobFromAge);
-    _nationalityCtrl.addListener(_onNationalityChanged);
     _initForm();
-  }
-
-  // ----------------------------------------------------------
-  // NATIONALITY -> STATE/LGA DROPDOWN SWITCHING
-  // ----------------------------------------------------------
-  void _onNationalityChanged() {
-    setState(() {}); // rebuild to swap between dropdown/text fields
-  }
-
-  void _onStateSelected(String? state) {
-    setState(() {
-      _selectedState = state;
-      _stateOfOriginCtrl.text = state ?? '';
-      _selectedLga = null;
-      _lgaCtrl.clear();
-    });
-  }
-
-  void _onLgaSelected(String? lga) {
-    setState(() {
-      _selectedLga = lga;
-      _lgaCtrl.text = lga ?? '';
-    });
   }
 
   // ----------------------------------------------------------
@@ -475,12 +446,13 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
           // Update the selected existing parent
           await _db.updateParent(_selectedParentId!, parentData);
         } else {
-          // Check if parent already exists by phone + name
-          final existingParents = await _db.searchParents(_parentPhoneCtrl.text.trim());
-          final matchingParent = existingParents.where((p) =>
-            p['phoneNumber'] == _parentPhoneCtrl.text.trim() &&
-            p['parentName'] == _parentNameCtrl.text.trim()
-          ).firstOrNull;
+          // A parent with this phone is the same family (the name may be
+          // spelled differently), so update it rather than add a duplicate.
+          final matchingParent = await ParentRecordHelper.findByPhone(
+            _db,
+            _parentPhoneCtrl.text,
+            preferName: _parentNameCtrl.text,
+          );
 
           if (matchingParent != null) {
             // Update existing parent instead of creating duplicate
@@ -746,7 +718,6 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
     _surnameCtrl.removeListener(_syncParentNameFromSurname);
     _addressCtrl.removeListener(_syncParentAddressFromHomeAddress);
     _ageCtrl.removeListener(_syncDobFromAge);
-    _nationalityCtrl.removeListener(_onNationalityChanged);
     _surnameCtrl.dispose();
     _firstNameCtrl.dispose();
     _otherNameCtrl.dispose();
@@ -905,41 +876,13 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
                     SizedBox(height: ds.cardPadding),
 
                     // NATIONALITY, STATE OF ORIGIN, LGA (Optional)
-                    _input(_nationalityCtrl, "Nationality (Optional)"),
-                    SizedBox(height: ds.cardPadding * 0.75),
-                    _isNigeria
-                        ? DropdownButtonFormField<String>(
-                            initialValue: _selectedState,
-                            decoration: const InputDecoration(
-                              labelText: "State of Origin",
-                              border: OutlineInputBorder(),
-                              filled: true,
-                              fillColor: Colors.white,
-                            ),
-                            items: NigeriaStatesLgas.states
-                                .map((s) => DropdownMenuItem(
-                                    value: s, child: Text(s)))
-                                .toList(),
-                            onChanged: _onStateSelected,
-                          )
-                        : _input(_stateOfOriginCtrl, "State of Origin (Optional)"),
-                    SizedBox(height: ds.cardPadding * 0.75),
-                    _isNigeria
-                        ? DropdownButtonFormField<String>(
-                            initialValue: _selectedLga,
-                            decoration: const InputDecoration(
-                              labelText: "Local Government Area - LGA",
-                              border: OutlineInputBorder(),
-                              filled: true,
-                              fillColor: Colors.white,
-                            ),
-                            items: NigeriaStatesLgas.lgasForState(_selectedState)
-                                .map((l) => DropdownMenuItem(
-                                    value: l, child: Text(l)))
-                                .toList(),
-                            onChanged: _selectedState == null ? null : _onLgaSelected,
-                          )
-                        : _input(_lgaCtrl, "Local Government Area - LGA (Optional)"),
+                    NationalityFields(
+                      nationality: _nationalityCtrl,
+                      stateOfOrigin: _stateOfOriginCtrl,
+                      lga: _lgaCtrl,
+                      spacing: ds.cardPadding * 0.75,
+                      markOptional: true,
+                    ),
                   ],
                 ),
               ),

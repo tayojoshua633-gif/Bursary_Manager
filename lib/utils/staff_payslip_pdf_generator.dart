@@ -1,5 +1,6 @@
 // lib/utils/staff_payslip_pdf_generator.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -37,7 +38,7 @@ class StaffPayslipPDFGenerator {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     final isPerPeriodPay = staff['isPerPeriodPay'] == true;
     final totalPayable = (staff['totalPayable'] as num? ?? staff['netSalary'] as num? ?? 0).toDouble();

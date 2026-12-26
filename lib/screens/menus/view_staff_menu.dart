@@ -205,18 +205,14 @@ class ViewStaffMenu extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () {
-          final screenSize = MediaQuery.of(context).size;
-          final showSidebar = screenSize.shortestSide >= 700;
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => showSidebar
-                  ? SidebarScaffold(
-                      currentUser: currentUser,
-                      currentPageId: pageId,
-                      child: page,
-                    )
-                  : page,
+              builder: (_) => SidebarScaffold(
+                currentUser: currentUser,
+                currentPageId: pageId,
+                child: page,
+              ),
             ),
           );
         },

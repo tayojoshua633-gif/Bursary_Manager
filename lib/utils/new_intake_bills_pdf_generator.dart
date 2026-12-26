@@ -1,3 +1,4 @@
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
@@ -87,7 +88,7 @@ class NewIntakeBillsPDFGenerator {
       }
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     pdf.addPage(
       pw.MultiPage(

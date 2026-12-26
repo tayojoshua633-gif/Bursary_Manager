@@ -711,7 +711,7 @@ class _SpecialFeeItemsScreenState extends State<SpecialFeeItemsScreen> {
     final confirmed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => _ImportPreviewScreen(
+        builder: (_) => SidebarScaffold.inherit(context, _ImportPreviewScreen(
           fromTerm: selectedTerm,
           fromSession: selectedSession,
           toTerm: _term ?? '',
@@ -720,7 +720,7 @@ class _SpecialFeeItemsScreenState extends State<SpecialFeeItemsScreen> {
           childItemsMap: previousChildren,
           standaloneItems: previousStandalone,
           classAssignments: previousAssignments,
-        ),
+        )),
       ),
     );
     if (confirmed != true) return;
@@ -986,19 +986,15 @@ class _SpecialFeeItemsScreenState extends State<SpecialFeeItemsScreen> {
                       onPressed: _totalItems == 0
                           ? null
                           : () {
-                              final screenSize = MediaQuery.of(context).size;
-                              final showSidebar = screenSize.shortestSide >= 700;
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => showSidebar
-                                      ? SidebarScaffold(
-                                          currentUser: widget.currentUser,
-                                          currentPageId:
-                                              'bills_payment/new_intake/special_items',
-                                          child: const SpecialFeeAssignmentScreen(),
-                                        )
-                                      : const SpecialFeeAssignmentScreen(),
+                                  builder: (_) => SidebarScaffold(
+                                    currentUser: widget.currentUser,
+                                    currentPageId:
+                                        'bills_payment/new_intake/special_items',
+                                    child: const SpecialFeeAssignmentScreen(),
+                                  ),
                                 ),
                               );
                             },

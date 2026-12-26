@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:bursary_manager/data/database_helper_wrapper.dart';
 import 'package:bursary_manager/models/arm.dart';
 import 'arm_form_screen.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class ArmListScreen extends StatefulWidget {
   final int classId; // only arms under this class
@@ -43,10 +44,10 @@ class _ArmListScreenState extends State<ArmListScreen> {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ArmFormScreen(
+        builder: (_) => SidebarScaffold.inherit(context, ArmFormScreen(
           classId: widget.classId,
           arm: arm,
-        ),
+        )),
       ),
     );
 

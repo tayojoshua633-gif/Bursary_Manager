@@ -1,3 +1,4 @@
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
@@ -813,7 +814,7 @@ Future<Uint8List> _buildCustomReportPdfBytes(Map<String, dynamic> args) async {
   final includeStockAndSales = args['includeStockAndSales'] as bool;
   final reportTabLabel = args['reportTabLabel'] as String;
 
-  final pdf = pw.Document();
+  final pdf = pw.Document(theme: PdfAppTheme.theme);
   final formatter = NumberFormat('#,##0.00');
   final showNetIncome = includeIncome && includeExpenses;
 

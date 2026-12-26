@@ -1,5 +1,6 @@
 // lib/utils/staff_listing_pdf_generator.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -42,7 +43,7 @@ class StaffListingPDFGenerator {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     pdf.addPage(
       pw.MultiPage(

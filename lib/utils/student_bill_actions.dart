@@ -5,6 +5,7 @@
 // "Bills & Payments" card on the student details screen and the per-student
 // cards on the Class Bills screen so both behave identically.
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ import 'print_counter_helper.dart';
 import 'sms_service.dart';
 import 'thermal_printer_manager.dart';
 import 'usb_printer_manager.dart';
+import '../navigation/sidebar_scaffold.dart';
 
 /// Everything the bill actions need about one student's bill for the active term.
 class StudentBillSnapshot {
@@ -374,7 +376,7 @@ class StudentBillActions {
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
 
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       final formatter = NumberFormat('#,##0.00');
       final studentName = '${b.surname} ${b.firstName} ${b.otherName ?? ''}'.trim();
       final className = b.className ?? 'N/A';
@@ -760,7 +762,7 @@ class StudentBillActions {
       );
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!UsbPrinterManager.isConnected) {
         if (!context.mounted) return;

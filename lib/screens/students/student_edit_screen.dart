@@ -7,10 +7,10 @@ import '../../models/student.dart';
 import '../../utils/display_settings_helper.dart';
 import '../../utils/admission_settings_helper.dart';
 import '../../utils/age_helper.dart';
-import '../../utils/nigeria_states_lgas.dart';
 import '../../data/database_helper_wrapper.dart';
 import '../../widgets/student_quick_access_bar.dart';
 import '../../widgets/health_info_section.dart';
+import '../../widgets/nationality_fields.dart';
 
 class StudentEditScreen extends StatefulWidget {
   final Student student;
@@ -53,6 +53,11 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
   int? _armId;
   int? _originalClassId; // Track original class for bill generation
   int? _selectedParentId; // For linking to existing parent
+  int? _originalParentId; // The parent the student had when the screen opened
+  // True once the user unlinks the parent (Clear) or picks a different one.
+  // The student is then moving to another family, so the old parent's row
+  // and the old siblings are left alone on save.
+  bool _parentChanged = false;
 
   List<Map<String, dynamic>> _classes = [];
   List<Map<String, dynamic>> _arms = [];
@@ -66,13 +71,6 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
 
   // Guards against DOB<->Age listeners re-triggering each other.
   bool _syncingDobAge = false;
-
-  // State/LGA dropdown selections, used when Nationality is Nigeria.
-  String? _selectedState;
-  String? _selectedLga;
-
-  bool get _isNigeria =>
-      _nationalityCtrl.text.trim().toLowerCase() == 'nigeria';
 
   @override
   void initState() {
@@ -102,16 +100,6 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
     _dateOfAdmissionCtrl = TextEditingController(text: widget.student.dateOfAdmission ?? '');
     _recommendationCtrl = TextEditingController(text: widget.student.recommendation ?? '');
     _health = HealthInfoController(student: widget.student);
-    _nationalityCtrl.addListener(_onNationalityChanged);
-
-    // Pre-select the state/LGA dropdowns if the stored values match the list.
-    if (NigeriaStatesLgas.statesAndLgas.containsKey(_stateOfOriginCtrl.text)) {
-      _selectedState = _stateOfOriginCtrl.text;
-      final lgas = NigeriaStatesLgas.lgasForState(_selectedState);
-      if (lgas.contains(_lgaCtrl.text)) {
-        _selectedLga = _lgaCtrl.text;
-      }
-    }
 
     _gender = widget.student.gender;
     _classId = widget.student.classId;
@@ -151,19 +139,16 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
   // ----------------------------------------------------------
   Future<void> _loadExistingParentData() async {
     try {
-      // Search for parent by phone and name
-      if (widget.student.parentPhone.trim().isEmpty) return;
-
-      final parents = await _db.searchParents(widget.student.parentPhone);
-      final matchingParent = parents.where((p) =>
-        p['phoneNumber'] == widget.student.parentPhone &&
-        p['parentName'] == widget.student.parentName
-      ).firstOrNull;
+      final matchingParent = await _findParentByPhone(
+        widget.student.parentPhone,
+        preferName: widget.student.parentName,
+      );
 
       if (matchingParent != null) {
         // Found existing parent - populate additional fields
         setState(() {
           _selectedParentId = matchingParent['id'];
+          _originalParentId = matchingParent['id'];
           _useExistingParent = true;
           _parentPhone2Ctrl.text = matchingParent['phoneNumber2'] ?? '';
           _parentOccupationCtrl.text = matchingParent['occupation'] ?? '';
@@ -174,6 +159,26 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
     } catch (e) {
       debugPrint('Failed to load existing parent data: $e');
     }
+  }
+
+  /// The parents row whose phone 1 is [phone] (ignoring spaces around it),
+  /// preferring one named [preferName] when several share the phone. The
+  /// name doesn't have to match, so "Mrs. Adebayo" still finds
+  /// "Mrs Adebayo". Null when [phone] is empty or no parent has it.
+  Future<Map<String, dynamic>?> _findParentByPhone(String phone,
+      {String? preferName}) async {
+    final p = phone.trim();
+    if (p.isEmpty) return null;
+    final results = await _db.searchParents(p);
+    final samePhone = results
+        .where((r) => (r['phoneNumber'] as String?)?.trim() == p)
+        .toList();
+    if (samePhone.isEmpty) return null;
+    final name = preferName?.trim().toLowerCase();
+    return samePhone.firstWhere(
+      (r) => (r['parentName'] as String?)?.trim().toLowerCase() == name,
+      orElse: () => samePhone.first,
+    );
   }
 
   // ----------------------------------------------------------
@@ -194,29 +199,6 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
     _syncingDobAge = true;
     _dobCtrl.text = AgeHelper.dobFromAge(age);
     _syncingDobAge = false;
-  }
-
-  // ----------------------------------------------------------
-  // NATIONALITY -> STATE/LGA DROPDOWN SWITCHING
-  // ----------------------------------------------------------
-  void _onNationalityChanged() {
-    setState(() {}); // rebuild to swap between dropdown/text fields
-  }
-
-  void _onStateSelected(String? state) {
-    setState(() {
-      _selectedState = state;
-      _stateOfOriginCtrl.text = state ?? '';
-      _selectedLga = null;
-      _lgaCtrl.clear();
-    });
-  }
-
-  void _onLgaSelected(String? lga) {
-    setState(() {
-      _selectedLga = lga;
-      _lgaCtrl.text = lga ?? '';
-    });
   }
 
   Future<void> _pickDate() async {
@@ -278,6 +260,7 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
   void _selectParent(Map<String, dynamic> parent) {
     setState(() {
       _selectedParentId = parent['id'];
+      if (_selectedParentId != _originalParentId) _parentChanged = true;
       _useExistingParent = true;
       _parentNameCtrl.text = parent['parentName'] ?? '';
       _parentPhoneCtrl.text = parent['phoneNumber'] ?? '';
@@ -291,11 +274,20 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
     });
   }
 
+  /// Unlinks the student from the current parent and empties the parent
+  /// fields, so a different parent can be searched for or typed in.
   void _clearParentSelection() {
     setState(() {
       _selectedParentId = null;
       _useExistingParent = false;
-      // Keep the current values - don't clear the form
+      _parentChanged = true;
+      _parentNameCtrl.clear();
+      _parentPhoneCtrl.clear();
+      _parentPhone2Ctrl.clear();
+      _parentEmailCtrl.clear();
+      _parentAddressCtrl.clear();
+      _parentOccupationCtrl.clear();
+      _parentOfficeAddressCtrl.clear();
     });
   }
 
@@ -322,6 +314,10 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
       }
     }
 
+    // Parts of the save that failed after the student itself was saved,
+    // shown to the user at the end instead of being silently logged.
+    final warnings = <String>[];
+
     // ALWAYS update or create parent record when parent data exists
     if (_parentNameCtrl.text.trim().isNotEmpty && _parentPhoneCtrl.text.trim().isNotEmpty) {
       try {
@@ -339,12 +335,12 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
           // Update the selected existing parent
           await _db.updateParent(_selectedParentId!, parentData);
         } else {
-          // Check if parent exists by phone + name
-          final existingParents = await _db.searchParents(_parentPhoneCtrl.text.trim());
-          final matchingParent = existingParents.where((p) =>
-            p['phoneNumber'] == _parentPhoneCtrl.text.trim() &&
-            p['parentName'] == _parentNameCtrl.text.trim()
-          ).firstOrNull;
+          // Check if a parent already has this phone (the name may be
+          // spelled differently) so we don't add a duplicate parent.
+          final matchingParent = await _findParentByPhone(
+            _parentPhoneCtrl.text,
+            preferName: _parentNameCtrl.text,
+          );
 
           if (matchingParent != null) {
             // Update existing parent
@@ -357,6 +353,8 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
         }
       } catch (e) {
         debugPrint('Failed to update parent record: $e');
+        warnings.add(
+            'The parent record (Phone 2, Occupation, Office Address) could not be saved.');
       }
     }
 
@@ -384,22 +382,36 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
       ..._health.toMap(),
     };
 
-    await _db.updateStudent(widget.student.id!, data);
+    try {
+      await _db.updateStudent(widget.student.id!, data);
+    } catch (e) {
+      debugPrint('Failed to update student: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save the student: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
     // SYNC PARENT INFO ACROSS ALL SIBLINGS
     // Only sync if the student already had a parent (originalParentPhone is not empty)
-    final originalParentPhone = widget.student.parentPhone;
+    final originalParentPhone = widget.student.parentPhone.trim();
     final newParentPhone = _parentPhoneCtrl.text.trim();
 
     // Only sync siblings if original parent phone was NOT empty
-    // This prevents updating unrelated students who also have empty parent phones
-    if (originalParentPhone.isNotEmpty) {
+    // This prevents updating unrelated students who also have empty parent phones.
+    // Skipped when the student was moved to a different parent: the
+    // siblings stay with their own parent.
+    if (originalParentPhone.isNotEmpty && !_parentChanged) {
       try {
         // Find all siblings (students with the same original parent phone, excluding current student)
         final allStudents = await _db.getStudents();
         final siblings = allStudents.where((s) =>
           s['id'] != widget.student.id &&
-          s['parentPhone'] == originalParentPhone &&
+          (s['parentPhone'] as String?)?.trim() == originalParentPhone &&
           s['isActive'] == 1
         ).toList();
 
@@ -420,6 +432,8 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
         }
       } catch (e) {
         debugPrint('Failed to sync parent info across siblings: $e');
+        warnings.add(
+            "The brothers/sisters of this student were not updated with the new parent details.");
       }
     }
 
@@ -429,10 +443,40 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
         await _autoGenerateBillForStudent(widget.student.id!, _classId!);
       } catch (e) {
         debugPrint('Failed to auto-generate bill after class change: $e');
+        warnings.add(
+            'The bill for the new class could not be created. Please generate it from Bills.');
       }
     }
 
     if (!mounted) return;
+
+    if (warnings.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+          title: const Text('Student saved, with problems'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final w in warnings)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('• $w'),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+    }
 
     Navigator.pop(context, true);
   }
@@ -504,7 +548,6 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
   @override
   void dispose() {
     _ageCtrl.removeListener(_syncDobFromAge);
-    _nationalityCtrl.removeListener(_onNationalityChanged);
     _surnameCtrl.dispose();
     _firstNameCtrl.dispose();
     _otherNameCtrl.dispose();
@@ -707,47 +750,11 @@ class _StudentEditScreenState extends State<StudentEditScreen> {
               const SizedBox(height: 20),
 
               // NATIONALITY, STATE OF ORIGIN, LGA
-              TextFormField(
-                controller: _nationalityCtrl,
-                decoration: const InputDecoration(
-                    labelText: "Nationality", border: OutlineInputBorder()),
+              NationalityFields(
+                nationality: _nationalityCtrl,
+                stateOfOrigin: _stateOfOriginCtrl,
+                lga: _lgaCtrl,
               ),
-
-              const SizedBox(height: 12),
-
-              _isNigeria
-                  ? DropdownButtonFormField<String>(
-                      initialValue: _selectedState,
-                      decoration: const InputDecoration(
-                          labelText: "State of Origin", border: OutlineInputBorder()),
-                      items: NigeriaStatesLgas.states
-                          .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                          .toList(),
-                      onChanged: _onStateSelected,
-                    )
-                  : TextFormField(
-                      controller: _stateOfOriginCtrl,
-                      decoration: const InputDecoration(
-                          labelText: "State of Origin", border: OutlineInputBorder()),
-                    ),
-
-              const SizedBox(height: 12),
-
-              _isNigeria
-                  ? DropdownButtonFormField<String>(
-                      initialValue: _selectedLga,
-                      decoration: const InputDecoration(
-                          labelText: "LGA (Local Govt. Area)", border: OutlineInputBorder()),
-                      items: NigeriaStatesLgas.lgasForState(_selectedState)
-                          .map((l) => DropdownMenuItem(value: l, child: Text(l)))
-                          .toList(),
-                      onChanged: _selectedState == null ? null : _onLgaSelected,
-                    )
-                  : TextFormField(
-                      controller: _lgaCtrl,
-                      decoration: const InputDecoration(
-                          labelText: "LGA (Local Govt. Area)", border: OutlineInputBorder()),
-                    ),
 
               const SizedBox(height: 20),
 

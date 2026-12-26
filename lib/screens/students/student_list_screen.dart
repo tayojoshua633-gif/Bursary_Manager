@@ -1,4 +1,5 @@
 // lib/screens/students/student_list_screen.dart
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:bursary_manager/data/database_helper_wrapper.dart';
@@ -656,7 +657,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
       successMessage: 'PDF exported successfully!',
       generate: ({required saveToDownloads}) async {
         // Create PDF
-        final pdf = pw.Document();
+        final pdf = pw.Document(theme: PdfAppTheme.theme);
         pdf.addPage(
           pw.MultiPage(
             pageFormat: PdfPageFormat.a4,

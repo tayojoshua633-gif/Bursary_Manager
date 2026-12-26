@@ -219,6 +219,25 @@ class PortalTeacherEntry {
 
   String get sender => teacherName.isNotEmpty ? teacherName : username;
 
+  /// This entry with its value and base changed (e.g. respelled).
+  PortalTeacherEntry withValues({required PortalValue value, required PortalValue base}) => PortalTeacherEntry(
+        id: id,
+        kind: kind,
+        classId: classId,
+        armId: armId,
+        studentId: studentId,
+        itemId: itemId,
+        entryKey: entryKey,
+        value: value,
+        baseSet: baseSet,
+        base: base,
+        userId: userId,
+        username: username,
+        teacherName: teacherName,
+        status: status,
+        createdAt: createdAt,
+      );
+
   factory PortalTeacherEntry.fromJson(Map<String, dynamic> j) => PortalTeacherEntry(
         id: (j['id'] as num).toInt(),
         kind: j['kind'] as String,

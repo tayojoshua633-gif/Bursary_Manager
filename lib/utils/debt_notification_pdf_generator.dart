@@ -1,5 +1,6 @@
 // lib/utils/debt_notification_pdf_generator.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:intl/intl.dart';
@@ -148,7 +149,7 @@ class DebtNotificationPdfGenerator {
           : '',
     );
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     if (threeUp) {
       pdf.addPage(
@@ -332,7 +333,7 @@ class DebtNotificationPdfGenerator {
               : '',
         );
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     if (threeUp) {
       for (int i = 0; i < students.length; i += 3) {

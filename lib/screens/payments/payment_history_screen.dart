@@ -1,6 +1,7 @@
 // lib/screens/payments/payment_history_screen.dart
 // UPDATED VERSION with 3 Export Options (PDF, JPEG, Thermal)
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -28,6 +29,7 @@ import '../../utils/payment_date_time_formatter.dart';
 import '../../utils/navigation_helper.dart';
 import '../../widgets/student_quick_access_bar.dart';
 import 'payment_receipt_screen.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
   final int studentId;
@@ -584,7 +586,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => DebtNotificationScreen(
+        builder: (_) => SidebarScaffold.inherit(context, DebtNotificationScreen(
           schoolProfile: _school ?? {},
           studentName: studentName.isNotEmpty ? studentName : widget.studentName,
           admissionNo: admissionNo,
@@ -594,7 +596,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
           totalBills: _grandTotal,
           totalPaid: _totalPaid,
           outstanding: _outstanding,
-        ),
+        )),
       ),
     );
   }
@@ -779,7 +781,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       // Navigate to thermal printer connection screen
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const ThermalPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const ThermalPrinterScreen())),
       );
 
       // Check again if printer is connected after returning
@@ -952,7 +954,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Connect a USB printer first'), duration: Duration(seconds: 2)),
       );
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const UsbPrinterScreen()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())));
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1144,7 +1146,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     setState(() => _exporting = true);
 
     try {
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       
       final schoolName = _school?['name'] ?? "School Name";
       final schoolAddress = _school?['address'] ?? "";

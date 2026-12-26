@@ -10,6 +10,7 @@ import '../../utils/pdf_export_helper.dart';
 import 'debt_notification_screen.dart';
 import 'debt_notification_setup_screen.dart';
 import '../../widgets/quick_access_sidebar.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class DebtNotificationHubScreen extends StatefulWidget {
   const DebtNotificationHubScreen({super.key});
@@ -533,7 +534,7 @@ class _DebtNotificationHubScreenState
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => DebtNotificationScreen(
+        builder: (_) => SidebarScaffold.inherit(context, DebtNotificationScreen(
           schoolProfile: _school ?? {},
           studentName: (s['studentName'] ?? '').toString(),
           admissionNo: (s['admissionNo'] ?? '').toString(),
@@ -558,7 +559,7 @@ class _DebtNotificationHubScreenState
           ptaVenue: _settings.ptaVenue,
           midTermStartDate: _settings.midTermStartDate,
           midTermReturnDate: _settings.midTermReturnDate,
-        ),
+        )),
       ),
     );
   }

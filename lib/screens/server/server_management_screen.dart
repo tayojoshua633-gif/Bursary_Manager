@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../server/server.dart';
 import 'network_setup_screen.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class ServerManagementScreen extends StatefulWidget {
   const ServerManagementScreen({super.key});
@@ -653,7 +654,7 @@ class _ServerManagementScreenState extends State<ServerManagementScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const NetworkSetupScreen(),
+                            builder: (_) => SidebarScaffold.inherit(context, const NetworkSetupScreen()),
                           ),
                         );
                       },

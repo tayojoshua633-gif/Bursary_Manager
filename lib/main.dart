@@ -660,7 +660,7 @@ class _SplashScreenState extends State<SplashScreen> {
                       const SizedBox(height: 4),
                       _brandRow(
                         Icons.language_outlined,
-                        'www.tysolutions.com/ng/dsm',
+                        'www.tysolutions.com.ng',
                       ),
                     ],
                   ),

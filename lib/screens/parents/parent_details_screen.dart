@@ -1,5 +1,6 @@
 // lib/screens/parents/parent_details_screen.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -22,6 +23,7 @@ import '../../utils/usb_printer_manager.dart';
 import '../settings/usb_printer_screen.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'parent_form_screen.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class ParentDetailsScreen extends StatefulWidget {
   final Parent parent;
@@ -778,7 +780,7 @@ class _ParentDetailsScreenState extends State<ParentDetailsScreen> {
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
 
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       final formatter = NumberFormat('#,##0.00');
 
       pdf.addPage(
@@ -1173,7 +1175,7 @@ class _ParentDetailsScreenState extends State<ParentDetailsScreen> {
       );
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;

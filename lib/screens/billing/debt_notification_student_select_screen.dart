@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../data/database_helper_wrapper.dart';
 import 'debt_notification_screen.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class DebtNotificationStudentSelectScreen extends StatefulWidget {
   const DebtNotificationStudentSelectScreen({super.key});
@@ -124,7 +125,7 @@ class _DebtNotificationStudentSelectScreenState
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => DebtNotificationScreen(
+        builder: (_) => SidebarScaffold.inherit(context, DebtNotificationScreen(
           schoolProfile: _school ?? {},
           studentName: fullName,
           admissionNo: debtor['admissionNo']?.toString() ?? '',
@@ -134,7 +135,7 @@ class _DebtNotificationStudentSelectScreenState
           totalBills: totalBills,
           totalPaid: totalPaid,
           outstanding: outstanding,
-        ),
+        )),
       ),
     );
   }

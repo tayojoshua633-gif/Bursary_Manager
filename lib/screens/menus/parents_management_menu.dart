@@ -81,18 +81,14 @@ class ParentsManagementMenu extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
         onTap: () {
-          final screenSize = MediaQuery.of(context).size;
-          final showSidebar = screenSize.shortestSide >= 700;
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => showSidebar
-                  ? SidebarScaffold(
-                      currentUser: currentUser,
-                      currentPageId: pageId,
-                      child: page,
-                    )
-                  : page,
+              builder: (_) => SidebarScaffold(
+                currentUser: currentUser,
+                currentPageId: pageId,
+                child: page,
+              ),
             ),
           );
         },

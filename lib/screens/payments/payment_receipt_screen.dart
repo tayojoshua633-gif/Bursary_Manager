@@ -1,6 +1,7 @@
 // lib/screens/payments/payment_receipt_screen.dart
 // COMPLETE VERSION with Export Options Dialog
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -20,6 +21,7 @@ import '../../screens/settings/thermal_printer_screen.dart';
 import '../../screens/settings/usb_printer_screen.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import '../../utils/sms_service.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class PaymentReceiptScreen extends StatefulWidget {
   final int paymentId;
@@ -354,7 +356,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
       // Navigate to thermal printer connection screen
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const ThermalPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const ThermalPrinterScreen())),
       );
 
       // Check again if printer is connected after returning
@@ -451,7 +453,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Connect a USB printer first'), duration: Duration(seconds: 2)),
       );
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const UsbPrinterScreen()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())));
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -637,7 +639,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
     setState(() => _exporting = true);
 
     try {
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       
       final amount = (_payment?['amount'] as num?)?.toDouble() ?? 0.0;
       final dateStr = _payment?['paymentDate']?.toString() ?? "";
@@ -1089,7 +1091,7 @@ class _PaymentReceiptScreenState extends State<PaymentReceiptScreen> {
     setState(() => _exporting = true);
 
     try {
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       
       final amount = (_payment?['amount'] as num?)?.toDouble() ?? 0.0;
       final dateStr = _payment?['paymentDate']?.toString() ?? "";

@@ -21,20 +21,14 @@ class NavigationHelper {
     required Map<String, dynamic> currentUser,
     String? pageId,
   }) {
-    final screenSize = MediaQuery.of(context).size;
-    final shortestSide = screenSize.shortestSide;
-    final showSidebar = shortestSide >= 700;
-
     return Navigator.push<T>(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: pageId,
-                child: page,
-              )
-            : page,
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: pageId,
+          child: page,
+        ),
       ),
     );
   }
@@ -49,20 +43,14 @@ class NavigationHelper {
     String? pageId,
     TO? result,
   }) {
-    final screenSize = MediaQuery.of(context).size;
-    final shortestSide = screenSize.shortestSide;
-    final showSidebar = shortestSide >= 700;
-
     return Navigator.pushReplacement<T, TO>(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: pageId,
-                child: page,
-              )
-            : page,
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: pageId,
+          child: page,
+        ),
       ),
       result: result,
     );

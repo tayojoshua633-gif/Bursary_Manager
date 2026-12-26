@@ -15,6 +15,7 @@ import '../../utils/navigation_helper.dart';
 import '../../utils/sms_service.dart';
 import '../../utils/family_payment_receipt_pdf_generator.dart';
 import '../../utils/pdf_export_helper.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class SiblingsPaymentScreen extends StatefulWidget {
   final Map<String, dynamic> siblingGroup;
@@ -966,7 +967,7 @@ class _SiblingsPaymentScreenState extends State<SiblingsPaymentScreen> {
       _snack('Connect a USB printer first', ctx: sheetContext);
       await Navigator.push(
         sheetContext,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!sheetContext.mounted) return;
       if (!UsbPrinterManager.isConnected) {

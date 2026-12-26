@@ -6,6 +6,7 @@ import 'dart:developer' as developer;
 import 'package:excel/excel.dart';
 import 'package:csv/csv.dart';
 import '../data/database_helper_wrapper.dart';
+import 'parent_record_helper.dart';
 
 class BatchStudentUploadHelper {
   final DatabaseHelperWrapper _db = DatabaseHelperWrapper();
@@ -347,6 +348,19 @@ class BatchStudentUploadHelper {
 
         await _db.insertStudent(studentMap);
         successCount++;
+        // Add the family to the parents list (or fill its blanks), as
+        // registering through the student form does.
+        try {
+          await ParentRecordHelper.ensureForStudent(
+            _db,
+            parentName: student.parentName,
+            phone: student.parentPhone,
+            email: student.parentEmail,
+            address: student.address,
+          );
+        } catch (e) {
+          developer.log('Parent record for row ${student.rowNumber} not saved: $e');
+        }
       } catch (e) {
         failedRows.add('Row ${student.rowNumber}: ${e.toString()}');
       }

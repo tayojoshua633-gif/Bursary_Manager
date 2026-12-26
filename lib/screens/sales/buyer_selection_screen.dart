@@ -125,21 +125,16 @@ class _BuyerSelectionScreenState extends State<BuyerSelectionScreen> {
       'username': prefs.getString('username') ?? 'User',
     };
 
-    // Check if we should show sidebar
     if (!mounted) return;
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700;
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: 'stock_sales/record_sale',
-                child: SaleRecordScreen(buyerInfo: buyerInfo),
-              )
-            : SaleRecordScreen(buyerInfo: buyerInfo),
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: 'stock_sales/record_sale',
+          child: SaleRecordScreen(buyerInfo: buyerInfo),
+        ),
       ),
     );
   }
@@ -185,21 +180,16 @@ class _BuyerSelectionScreenState extends State<BuyerSelectionScreen> {
       'username': prefs.getString('username') ?? 'User',
     };
 
-    // Check if we should show sidebar
     if (!mounted) return;
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700;
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: 'stock_sales/record_sale',
-                child: SaleRecordScreen(buyerInfo: buyerInfo),
-              )
-            : SaleRecordScreen(buyerInfo: buyerInfo),
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: 'stock_sales/record_sale',
+          child: SaleRecordScreen(buyerInfo: buyerInfo),
+        ),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -48,7 +49,7 @@ class ExpensesPDFGenerator {
       categoryTotals[displayCategory] = (categoryTotals[displayCategory] ?? 0) + amount;
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,

@@ -2,13 +2,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/database_helper_wrapper.dart';
+import '../../models/student.dart';
 import '../../utils/display_settings_helper.dart';
+import '../../utils/navigation_helper.dart';
 import '../../utils/sibling_helper.dart';
 import '../../utils/virtual_ledger_pdf_generator.dart';
 import '../../utils/pdf_export_helper.dart';
 import '../../widgets/financial_summary_note.dart';
 import '../../widgets/sibling_mark.dart';
+import '../students/student_details_screen.dart';
 
 class VirtualLedgerScreen extends StatefulWidget {
   const VirtualLedgerScreen({super.key});
@@ -39,6 +43,8 @@ class _VirtualLedgerScreenState extends State<VirtualLedgerScreen> {
   int _maxInstalments = 0;
   Map<int, String?> _parentPhoneByStudentId = {};
   Set<String> _siblingPhones = {};
+  Map<int, Map<String, dynamic>> _studentsById = {};
+  Map<String, dynamic> _currentUser = {};
 
   static final _amountFormat = NumberFormat('#,##0.00');
   static final _dateFormat = DateFormat('dd/MM/yy');
@@ -58,7 +64,29 @@ class _VirtualLedgerScreenState extends State<VirtualLedgerScreen> {
     _sessions = await _db.getAllSessions();
     _classes = await _db.getClasses();
 
+    final prefs = await SharedPreferences.getInstance();
+    _currentUser = {
+      'id': prefs.getInt('userId') ?? 0,
+      'userType': prefs.getString('userType') ?? 'bursar',
+      'username': prefs.getString('username') ?? 'User',
+    };
+
+    if (!mounted) return;
     setState(() => _loading = false);
+  }
+
+  /// Opens the student's details from a ledger row, then refreshes the
+  /// ledger so any payment made there shows on return.
+  Future<void> _openStudent(int studentId) async {
+    final studentMap = _studentsById[studentId];
+    if (studentMap == null) return;
+    await NavigationHelper.pushWithSidebar(
+      context,
+      page: StudentDetailsScreen(student: Student.fromMap(studentMap)),
+      currentUser: _currentUser,
+      pageId: 'student_management/students',
+    );
+    if (mounted && _ledger.isNotEmpty) _generateLedger();
   }
 
   void _onTermChanged(String? term) {
@@ -184,7 +212,11 @@ class _VirtualLedgerScreenState extends State<VirtualLedgerScreen> {
         for (final s in activeStudents) s['id'] as int: s['parentPhone'] as String?,
       };
       _siblingPhones = computeSiblingPhones(activeStudents);
+      _studentsById = {
+        for (final s in activeStudents) s['id'] as int: s,
+      };
 
+      if (!mounted) return;
       setState(() {
         _ledger = ledger;
         _maxInstalments = maxInstalments;
@@ -556,6 +588,7 @@ class _VirtualLedgerScreenState extends State<VirtualLedgerScreen> {
       scrollDirection: Axis.horizontal,
       child: DataTable(
         headingRowColor: WidgetStateProperty.all(Colors.grey[200]),
+        showCheckboxColumn: false,
         columns: [
           const DataColumn(label: Text('S/N', style: TextStyle(fontWeight: FontWeight.bold))),
           const DataColumn(label: Text('Student Name', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -579,6 +612,9 @@ class _VirtualLedgerScreenState extends State<VirtualLedgerScreen> {
           final isBalanced = remark == 'Balanced';
 
           return DataRow(
+            // Tapping anywhere on the row opens the student's details.
+            onSelectChanged: (_) => _openStudent(row['studentId'] as int),
+            mouseCursor: WidgetStateProperty.all(SystemMouseCursors.click),
             cells: [
               DataCell(Text('${index + 1}')),
               DataCell(

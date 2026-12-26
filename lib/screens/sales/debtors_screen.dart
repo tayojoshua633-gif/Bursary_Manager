@@ -168,13 +168,10 @@ class _DebtorsScreenState extends State<DebtorsScreen> {
     }
 
     // Navigate to sale record screen with pre-loaded cart
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700 && widget.currentUser != null;
-
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
+        builder: (_) => widget.currentUser != null
             ? SidebarScaffold(
                 currentUser: widget.currentUser!,
                 currentPageId: 'stock_sales/record_sale',

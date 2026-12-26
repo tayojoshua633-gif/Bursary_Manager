@@ -1,5 +1,6 @@
 // lib/screens/students/siblings_information_screen.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -21,6 +22,7 @@ import 'siblings_payment_screen.dart';
 import 'siblings_payment_history_screen.dart';
 import '../../utils/sms_service.dart';
 import '../../widgets/student_quick_access_bar.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class SiblingsInformationScreen extends StatefulWidget {
   final Map<String, dynamic> siblingGroup;
@@ -1094,7 +1096,7 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
         builder: (_) => const Center(child: CircularProgressIndicator()),
       );
 
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       final formatter = NumberFormat('#,##0.00');
 
       pdf.addPage(
@@ -1502,7 +1504,7 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
       );
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;

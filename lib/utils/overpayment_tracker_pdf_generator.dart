@@ -1,5 +1,6 @@
 // lib/utils/overpayment_tracker_pdf_generator.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -33,7 +34,7 @@ class OverpaymentTrackerPDFGenerator {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
     final formatter = NumberFormat('#,##0.00');
 
     // Calculate totals

@@ -14,6 +14,7 @@ import '../../screens/settings/thermal_printer_screen.dart';
 import '../../screens/settings/usb_printer_screen.dart';
 import '../../screens/payments/payment_receipt_screen.dart';
 import '../../widgets/quick_access_sidebar.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class CustomReportScreen extends StatefulWidget {
   const CustomReportScreen({super.key});
@@ -324,7 +325,7 @@ class CustomReportScreenState extends State<CustomReportScreen>
       );
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const ThermalPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const ThermalPrinterScreen())),
       );
       if (!ThermalPrinterManager.isConnected) {
         if (!mounted) return;
@@ -404,7 +405,7 @@ class CustomReportScreenState extends State<CustomReportScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Connect a USB printer first'), duration: Duration(seconds: 2)),
       );
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const UsbPrinterScreen()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())));
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

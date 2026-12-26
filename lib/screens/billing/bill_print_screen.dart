@@ -1,6 +1,7 @@
 // lib/screens/billing/bill_print_screen.dart
 // UPDATED VERSION with 3 Export Options (PDF, JPEG, Thermal)
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -19,6 +20,7 @@ import '../../screens/settings/thermal_printer_screen.dart';
 import '../../screens/settings/usb_printer_screen.dart';
 import '../../utils/usb_printer_manager.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class BillPrintScreen extends StatefulWidget {
   final int billId;
@@ -312,7 +314,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
       // Navigate to thermal printer connection screen
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const ThermalPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const ThermalPrinterScreen())),
       );
 
       // Check again if printer is connected after returning
@@ -562,7 +564,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
     setState(() => _exporting = true);
 
     try {
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       
       final schoolName = _school?['name'] ?? "School Name";
       final schoolAddress = _school?['address'] ?? "";
@@ -1096,7 +1098,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
       );
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;
@@ -1239,7 +1241,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
     setState(() => _exporting = true);
 
     try {
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
       
       final schoolName = _school?['name'] ?? "School Name";
       final schoolAddress = _school?['address'] ?? "";

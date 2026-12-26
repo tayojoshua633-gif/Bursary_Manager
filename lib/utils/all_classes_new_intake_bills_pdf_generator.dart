@@ -1,3 +1,4 @@
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -39,7 +40,7 @@ class AllClassesNewIntakeBillsPDFGenerator {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
     final currencyFormat = NumberFormat('#,##0.00', 'en_US');
 
     // Add pages for each class type section

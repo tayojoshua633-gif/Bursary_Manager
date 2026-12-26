@@ -142,14 +142,10 @@ class _StockItemListScreenState extends State<StockItemListScreen> {
   }
 
   Future<void> _navigateToForm([Map<String, dynamic>? item]) async {
-    // Check if we should show sidebar
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700;
-
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar && _currentUser != null
+        builder: (_) => _currentUser != null
             ? SidebarScaffold(
                 currentUser: _currentUser!,
                 currentPageId: 'stock_sales/stock_items',
@@ -165,14 +161,10 @@ class _StockItemListScreenState extends State<StockItemListScreen> {
   }
 
   Future<void> _navigateToAdjustment(Map<String, dynamic> item) async {
-    // Check if we should show sidebar
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700;
-
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar && _currentUser != null
+        builder: (_) => _currentUser != null
             ? SidebarScaffold(
                 currentUser: _currentUser!,
                 currentPageId: 'stock_sales/stock_items',
@@ -196,14 +188,10 @@ class _StockItemListScreenState extends State<StockItemListScreen> {
   }
 
   Future<void> _navigateToRestock(Map<String, dynamic> item) async {
-    // Check if we should show sidebar
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700;
-
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar && _currentUser != null
+        builder: (_) => _currentUser != null
             ? SidebarScaffold(
                 currentUser: _currentUser!,
                 currentPageId: 'stock_sales/stock_items',

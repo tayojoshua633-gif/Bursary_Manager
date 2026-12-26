@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../db/database_helper.dart';
 import '../screens/license/license_management_screen.dart';
 import 'license_helper.dart';
+import '../navigation/sidebar_scaffold.dart';
 
 class LicenseChecker {
   static final DatabaseHelper _db = DatabaseHelper();
@@ -122,6 +123,10 @@ class LicenseChecker {
 
     if (!context.mounted) return;
 
+    // The page's context (the dialog builder below shadows `context`), so the
+    // license screen opened from the dialog keeps the quick-access bar.
+    final pageContext = context;
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -160,10 +165,14 @@ class LicenseChecker {
           ),
           ElevatedButton(
             onPressed: () {
+              final page = SidebarScaffold.inherit(
+                pageContext,
+                const LicenseManagementScreen(),
+              );
               Navigator.pop(context);
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const LicenseManagementScreen()),
+                MaterialPageRoute(builder: (_) => page),
               );
             },
             child: const Text('View Details'),

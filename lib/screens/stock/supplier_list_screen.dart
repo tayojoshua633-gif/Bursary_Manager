@@ -80,21 +80,16 @@ class _SupplierListScreenState extends State<SupplierListScreen> {
       'username': prefs.getString('username') ?? 'User',
     };
 
-    // Check if we should show sidebar
     if (!mounted) return;
-    final screenSize = MediaQuery.of(context).size;
-    final showSidebar = screenSize.shortestSide >= 700;
 
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: 'stock_sales/suppliers',
-                child: SupplierFormScreen(supplier: supplier),
-              )
-            : SupplierFormScreen(supplier: supplier),
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: 'stock_sales/suppliers',
+          child: SupplierFormScreen(supplier: supplier),
+        ),
       ),
     );
 

@@ -1,5 +1,6 @@
 // lib/screens/students/siblings_payment_history_screen.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import '../../utils/payment_date_time_formatter.dart';
 import '../../utils/sms_service.dart';
 import '../../utils/family_payment_receipt_pdf_generator.dart';
 import '../../utils/pdf_export_helper.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class SiblingsPaymentHistoryScreen extends StatefulWidget {
   final Map<String, dynamic> siblingGroup;
@@ -1553,7 +1555,7 @@ class _SiblingsPaymentHistoryScreenState
       _snack('Connect a USB printer first');
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!UsbPrinterManager.isConnected) {
         _snack('USB printer not connected. Printing cancelled.',
@@ -1665,7 +1667,7 @@ class _SiblingsPaymentHistoryScreenState
 
     try {
       _showLoading();
-      final pdf = pw.Document();
+      final pdf = pw.Document(theme: PdfAppTheme.theme);
 
       pdf.addPage(
         pw.MultiPage(
@@ -2048,7 +2050,7 @@ class _SiblingsPaymentHistoryScreenState
       _snack('Connect a USB printer first');
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const UsbPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())),
       );
       if (!UsbPrinterManager.isConnected) {
         _snack('USB printer not connected.', color: Colors.orange);

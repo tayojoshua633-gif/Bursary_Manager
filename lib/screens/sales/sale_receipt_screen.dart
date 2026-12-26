@@ -8,6 +8,7 @@ import '../../utils/print_counter_helper.dart';
 import '../settings/thermal_printer_screen.dart';
 import '../settings/usb_printer_screen.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class SaleReceiptScreen extends StatefulWidget {
   final List<int> saleIds;
@@ -167,7 +168,7 @@ class _SaleReceiptScreenState extends State<SaleReceiptScreen> {
       // Navigate to thermal printer connection screen
       await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const ThermalPrinterScreen()),
+        MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const ThermalPrinterScreen())),
       );
 
       // Check again if printer is connected after returning
@@ -345,7 +346,7 @@ class _SaleReceiptScreenState extends State<SaleReceiptScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Connect a USB printer first'), duration: Duration(seconds: 2)),
       );
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const UsbPrinterScreen()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())));
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

@@ -1,5 +1,6 @@
 // lib/utils/family_payment_receipt_pdf_generator.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -112,7 +113,7 @@ class FamilyPaymentReceiptPdfGenerator {
     double? familyOutstanding,
   }) {
     final fmt = NumberFormat('#,##0.00');
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     pdf.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,

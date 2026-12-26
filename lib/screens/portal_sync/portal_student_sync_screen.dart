@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../utils/portal_student_sync_client.dart';
 import '../../utils/portal_student_sync_service.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 /// Home > School Portal Sync.
 ///
@@ -343,7 +344,7 @@ class _PortalStudentSyncScreenState extends State<PortalStudentSyncScreen> {
   Future<void> _openCompare(List<SyncRow> group) async {
     final result = await Navigator.push<_CompareResult>(
       context,
-      MaterialPageRoute(builder: (_) => _CompareScreen(rows: group, statusChip: _statusChip)),
+      MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, _CompareScreen(rows: group, statusChip: _statusChip))),
     );
     if (result != null) await _apply(result.decisions, reasons: result.reasons);
   }

@@ -3,6 +3,7 @@ import 'package:bursary_manager/data/database_helper_wrapper.dart';
 import 'package:bursary_manager/models/class_model.dart';
 import 'class_form_screen.dart';
 import '../../widgets/quick_access_sidebar.dart';
+import '../../navigation/sidebar_scaffold.dart';
 import 'class_arm_screen.dart'; // for managing arms
 
 class ClassListScreen extends StatefulWidget {
@@ -50,7 +51,7 @@ class _ClassListScreenState extends State<ClassListScreen> {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ClassFormScreen(schoolClass: cls),
+        builder: (_) => SidebarScaffold.inherit(context, ClassFormScreen(schoolClass: cls)),
       ),
     );
 
@@ -63,10 +64,10 @@ class _ClassListScreenState extends State<ClassListScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ClassArmScreen(
+        builder: (_) => SidebarScaffold.inherit(context, ClassArmScreen(
           classId: cls.id!,
           className: cls.name,
-        ),
+        )),
       ),
     ).then((value) => _loadClasses());
   }

@@ -6,6 +6,7 @@ import '../../../models/staff.dart';
 import 'staff_details_screen.dart';
 import 'staff_table_screen.dart';
 import '../../../widgets/quick_access_sidebar.dart';
+import '../../../navigation/sidebar_scaffold.dart';
 
 class StaffListScreen extends StatefulWidget {
   final Map<String, dynamic> currentUser;
@@ -164,7 +165,7 @@ class _StaffListScreenState extends State<StaffListScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const StaffTableScreen()),
+                MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const StaffTableScreen())),
               );
             },
           ),
@@ -270,10 +271,10 @@ class _StaffListScreenState extends State<StaffListScreen> {
                               final result = await Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => StaffDetailsScreen(
+                                  builder: (_) => SidebarScaffold.inherit(context, StaffDetailsScreen(
                                     staffId: staff.id!,
                                     currentUser: widget.currentUser,
-                                  ),
+                                  )),
                                 ),
                               );
                               if (result == true) _loadStaff();

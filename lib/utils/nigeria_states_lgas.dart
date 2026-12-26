@@ -242,4 +242,49 @@ class NigeriaStatesLgas {
     if (state == null) return const [];
     return statesAndLgas[state] ?? const [];
   }
+
+  /// The list's spelling of a saved state, ignoring case, extra spaces and
+  /// a trailing "State" ("LAGOS", "Lagos State" => "Lagos"; "FCT" and
+  /// "Abuja" => "FCT - Abuja"). Null when it is not a state in the list.
+  static String? matchState(String? raw) {
+    var key = _norm(raw);
+    if (key.endsWith(' state')) key = key.substring(0, key.length - 6).trim();
+    if (key.isEmpty) return null;
+    const fct = 'FCT - Abuja';
+    if (key == 'fct' || key == 'abuja' || key == 'fct abuja' ||
+        key == 'federal capital territory') {
+      return fct;
+    }
+    for (final s in statesAndLgas.keys) {
+      if (_norm(s) == key) return s;
+    }
+    return null;
+  }
+
+  /// The list's spelling of a saved LGA within [state], ignoring case and
+  /// extra spaces ("IKEJA" => "Ikeja"). Null when it is not in that state.
+  static String? matchLga(String? state, String? raw) {
+    final key = _norm(raw);
+    if (key.isEmpty) return null;
+    for (final l in lgasForState(state)) {
+      if (_norm(l) == key) return l;
+    }
+    return null;
+  }
+
+  /// The list's spelling of an LGA from any state ("IKEJA" => "Ikeja"),
+  /// for when the state isn't known. Null when no state has it.
+  static String? matchLgaAnyState(String? raw) {
+    final key = _norm(raw);
+    if (key.isEmpty) return null;
+    for (final lgas in statesAndLgas.values) {
+      for (final l in lgas) {
+        if (_norm(l) == key) return l;
+      }
+    }
+    return null;
+  }
+
+  static String _norm(String? s) =>
+      (s ?? '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 }

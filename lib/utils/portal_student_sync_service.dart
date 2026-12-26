@@ -8,6 +8,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/database_helper.dart';
 import 'central_backup_helper.dart';
+import 'countries.dart';
+import 'nigeria_states_lgas.dart';
 import 'portal_student_sync_client.dart';
 import 'school_sync_registry.dart';
 
@@ -211,7 +213,10 @@ class PortalStudentSyncService {
   static Future<List<SyncRow>> _fetchAndCompare() async {
     final db = await _db();
     await resendUnackedAcks();
-    final entries = (await PortalStudentSyncClient.fetchPending()).where((e) => e.kind == 'student').toList();
+    final entries = (await PortalStudentSyncClient.fetchPending())
+        .where((e) => e.kind == 'student')
+        .map(_respelled)
+        .toList();
 
     // Entries already handled here whose acknowledgement got lost: just ack again.
     final handled = <int, Map<String, dynamic>>{};
@@ -305,8 +310,33 @@ class PortalStudentSyncService {
     final v = st[f.column];
     if (v == null) return null;
     if (f.type == 'yesno') return PortalValue(number: (v as num).toDouble() == 1 ? 1 : 0);
-    final t = v.toString().trim();
+    final t = spelled(f.column, v.toString().trim());
     return t.isEmpty ? null : PortalValue(text: t);
+  }
+
+  /// [text] in the dropdown lists' spelling for Nationality, State of
+  /// Origin and LGA ("NIGERIA" => "Nigeria", "Nigerian" => "Nigeria",
+  /// "LAGOS" => "Lagos", "IKEJA" => "Ikeja"), as Add/Edit Student shows them.
+  /// So "LAGOS" in BM and "Lagos" from the portal count as the same, and an
+  /// import is saved in the lists' spelling. Other values are unchanged.
+  static String spelled(String column, String text) {
+    if (text.trim().isEmpty) return text;
+    return switch (column) {
+          'nationality' => Countries.match(text),
+          'stateOfOrigin' => NigeriaStatesLgas.matchState(text),
+          'lga' => NigeriaStatesLgas.matchLgaAnyState(text),
+          _ => null,
+        } ??
+        text;
+  }
+
+  /// [e] with its value and base [spelled].
+  static PortalTeacherEntry _respelled(PortalTeacherEntry e) {
+    final f = fieldOf(e.itemId);
+    if (f == null || f.type == 'yesno') return e;
+    PortalValue fix(PortalValue v) =>
+        v.text == null ? v : PortalValue(number: v.number, text: spelled(f.column, v.text!));
+    return e.withValues(value: fix(e.value), base: fix(e.base));
   }
 
   /// Why an entry can't be imported (null if it can).

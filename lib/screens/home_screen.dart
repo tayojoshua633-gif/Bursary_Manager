@@ -43,16 +43,6 @@ import '../utils/portal_student_sync_service.dart';
 import '../utils/update_checker.dart';
 import '../widgets/whats_new_dialog.dart';
 
-// Quick access imports
-import 'students/student_form_screen.dart';
-import 'students/student_list_screen.dart';
-import 'payments/payment_student_select_screen.dart';
-import 'sales/buyer_selection_screen.dart';
-import 'reports/daily_report_screen.dart';
-import 'expenses/expense_form_screen.dart';
-import 'billing/bill_student_select_screen.dart';
-import 'backup/backup_screen.dart';
-
 class HomeScreen extends StatefulWidget {
   final Map<String, dynamic> currentUser;
 
@@ -502,20 +492,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Helper method to navigate with sidebar support
   void _navigateWithSidebar(BuildContext context, Widget page, String? pageId) {
-    final screenSize = MediaQuery.of(context).size;
-    final shortestSide = screenSize.shortestSide;
-    final showSidebar = shortestSide >= 700;
-
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: widget.currentUser,
-                currentPageId: pageId,
-                child: page,
-              )
-            : page,
+        builder: (_) => SidebarScaffold(
+          currentUser: widget.currentUser,
+          currentPageId: pageId,
+          child: page,
+        ),
       ),
     ).then((_) => Future.wait([_loadActiveSessionTerm(), _loadLinkedSchools(), _loadDriveStatus()]));
   }
@@ -729,9 +713,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ChangeCredentialsScreen(
+                        builder: (_) => SidebarScaffold.inherit(context, ChangeCredentialsScreen(
                           currentUser: widget.currentUser,
-                        ),
+                        )),
                       ),
                     );
                     break;
@@ -798,119 +782,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ],
                 ),
               ),
-            // Quick Access Bar — replaced by a school switcher in Read-Only mode
-            if (_isReadOnlyMode)
-              _buildSchoolTabBar(ds)
-            else
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: ds.cardPadding,
-                  vertical: ds.cardPadding * 0.75,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.grey.withValues(alpha: 0.2),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.person_add,
-                      label: 'Register',
-                      color: Colors.green,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const StudentFormScreen(),
-                        'student_management/students',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.people,
-                      label: 'Students',
-                      color: Colors.blue,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const StudentListScreen(),
-                        'student_management/students',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.receipt_long,
-                      label: 'Bill',
-                      color: Colors.teal,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const BillStudentSelectScreen(),
-                        'bills_payment/student_bills',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.payment,
-                      label: 'Payment',
-                      color: Colors.indigo,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const PaymentStudentSelectScreen(),
-                        'bills_payment/payments',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.point_of_sale,
-                      label: 'Sale',
-                      color: Colors.orange,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const BuyerSelectionScreen(),
-                        'stock_sales/sales',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.money_off,
-                      label: 'Expense',
-                      color: Colors.purple,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        ExpenseFormScreen(currentUser: widget.currentUser),
-                        'expenditure/record',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.assessment,
-                      label: 'Daily',
-                      color: Colors.deepOrange,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const DailyReportScreen(),
-                        'reports/daily',
-                      ),
-                    ),
-                    _quickAccessItem(
-                      context,
-                      icon: Icons.backup,
-                      label: 'Backup',
-                      color: Colors.blueGrey,
-                      onTap: () => _navigateWithSidebar(
-                        context,
-                        const BackupScreen(),
-                        'preferences/backup',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            // Read-Only mode: school switcher (section tabs live in the
+            // quick-access bar at the top of every page)
+            if (_isReadOnlyMode) _buildSchoolTabBar(ds),
 
             // Session/Term Strip
             Container(
@@ -1198,7 +1072,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Replaces the Quick Access Bar in Read-Only mode: one tab per linked
+  /// Shown in Read-Only mode: one tab per linked
   /// school, plus an "Add School" affordance. Empty state (no schools yet)
   /// shows a prompt instead of an empty tab strip.
   Widget _buildSchoolTabBar(DisplaySettings ds) {
@@ -1309,51 +1183,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return results.every((r) => r);
   }
 
-  Widget _quickAccessItem(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    final ds = DisplaySettingsProvider.of(context);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Tooltip(
-        message: label,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: ds.cardPadding * 0.5,
-            vertical: ds.cardPadding * 0.4,
-          ),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: ds.iconSize * 1.1, color: color),
-              SizedBox(height: ds.cardPadding * 0.2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: ds.subtitleFontSize * 0.75,
-                  fontWeight: FontWeight.w500,
-                  color: color,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _menuCard(
     BuildContext context, {
     required String title,
@@ -1372,21 +1201,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () {
-          // Check if we should show sidebar
-          final screenSize = MediaQuery.of(context).size;
-          final shortestSide = screenSize.shortestSide;
-          final showSidebar = shortestSide >= 700;
-
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => showSidebar
-                  ? SidebarScaffold(
-                      currentUser: widget.currentUser,
-                      currentPageId: pageId,
-                      child: page,
-                    )
-                  : page,
+              builder: (_) => SidebarScaffold(
+                currentUser: widget.currentUser,
+                currentPageId: pageId,
+                child: page,
+              ),
             ),
           ).then((_) => Future.wait([_loadActiveSessionTerm(), _loadLinkedSchools(), _loadDriveStatus()]));
         },

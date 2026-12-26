@@ -2,6 +2,7 @@
 // PDF print/export of the Admission Register (Student Management), filtered
 // by admission session/term or covering all sessions and terms.
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -73,7 +74,7 @@ class AdmissionRegisterPdfGenerator {
     required String? term,
     required Map<String, dynamic> schoolProfile,
   }) {
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     pdf.addPage(
       pw.MultiPage(

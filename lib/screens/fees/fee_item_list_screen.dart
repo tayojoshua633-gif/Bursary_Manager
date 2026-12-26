@@ -402,14 +402,14 @@ class _FeeItemListScreenState extends State<FeeItemListScreen> {
     final confirmed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => _ImportPreviewScreen(
+        builder: (_) => SidebarScaffold.inherit(context, _ImportPreviewScreen(
           fromTerm: selectedTerm,
           fromSession: selectedSession,
           toTerm: _term ?? '',
           toSession: _session ?? '',
           feeItems: previousItems,
           classAssignments: previousAssignments,
-        ),
+        )),
       ),
     );
     if (confirmed != true) return;
@@ -711,18 +711,14 @@ class _FeeItemListScreenState extends State<FeeItemListScreen> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () {
-                        final screenSize = MediaQuery.of(context).size;
-                        final showSidebar = screenSize.shortestSide >= 700;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => showSidebar
-                                ? SidebarScaffold(
-                                    currentUser: widget.currentUser,
-                                    currentPageId: 'bills_payment/fee_items',
-                                    child: const FeeClassAssignmentScreen(),
-                                  )
-                                : const FeeClassAssignmentScreen(),
+                            builder: (_) => SidebarScaffold(
+                              currentUser: widget.currentUser,
+                              currentPageId: 'bills_payment/fee_items',
+                              child: const FeeClassAssignmentScreen(),
+                            ),
                           ),
                         );
                       },

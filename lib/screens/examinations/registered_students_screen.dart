@@ -1,3 +1,4 @@
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -98,7 +99,7 @@ class _RegisteredStudentsScreenState extends State<RegisteredStudentsScreen> {
   // ---------- PDF generation ----------
 
   Future<pw.Document> _buildPdf(String schoolName) async {
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
     final examLabel = _selectedExam == null
         ? 'All Examinations'
         : '${_selectedExam!.name} (${_selectedExam!.code})';

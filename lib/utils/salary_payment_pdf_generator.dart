@@ -1,5 +1,6 @@
 // lib/utils/salary_payment_pdf_generator.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -43,7 +44,7 @@ class SalaryPaymentPDFGenerator {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     // Separate paid and unpaid
     // Settled months (net went negative, nothing paid) get their own section

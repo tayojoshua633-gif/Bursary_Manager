@@ -1,5 +1,6 @@
 // lib/navigation/sidebar_scaffold.dart
 import 'package:flutter/material.dart';
+import 'quick_access_bar.dart';
 import 'sidebar_navigation.dart';
 import 'sidebar_state_provider.dart';
 
@@ -16,14 +17,72 @@ class SidebarScaffold extends StatelessWidget {
     this.currentPageId,
   });
 
+  /// Pages that need the full screen width (wide tables), so they never show
+  /// the left sidebar. The quick-access bar is still shown.
+  static const fullWidthPageIds = {
+    'student_management/data_sheet',
+    'bills_payment/virtual_ledger',
+  };
+
+  /// Wraps [page] in a [SidebarScaffold] using the user and section of the
+  /// page that [context] belongs to, so pages opened from inside the app keep
+  /// the quick-access bar without needing the current user passed down.
+  /// Returns [page] unchanged when [context] isn't inside a SidebarScaffold
+  /// (e.g. before login).
+  static Widget inherit(BuildContext context, Widget page) {
+    final scope = context.getInheritedWidgetOfExactType<_QuickAccessScope>();
+    if (scope == null) return page;
+    return SidebarScaffold(
+      currentUser: scope.currentUser,
+      currentPageId: scope.currentPageId,
+      child: page,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (currentPageId == 'home') {
+      QuickAccessBar.homeRoute = ModalRoute.of(context);
+    }
+
+    final page = _buildPage(context);
+
+    // Quick-access tabs are the top bar of every page; the page's own AppBar
+    // sits underneath. Skipped when nested inside another SidebarScaffold.
+    if (context.dependOnInheritedWidgetOfExactType<_QuickAccessScope>() !=
+        null) {
+      return page;
+    }
+
+    return _QuickAccessScope(
+      currentUser: currentUser,
+      currentPageId: currentPageId,
+      child: Column(
+        children: [
+          QuickAccessBar(
+            currentUser: currentUser,
+            currentPageId: currentPageId,
+          ),
+          Expanded(
+            // The bar already consumed the status-bar inset.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: page,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
     // Check screen size using MediaQuery
     final screenSize = MediaQuery.of(context).size;
     final shortestSide = screenSize.shortestSide;
 
     // Show sidebar only on 10+ inch displays (shortestSide >= 700)
-    final showSidebar = shortestSide >= 700;
+    final showSidebar = shortestSide >= 700 && !fullWidthPageIds.contains(currentPageId);
 
     if (!showSidebar) {
       // On smaller screens, just return the child directly
@@ -53,12 +112,27 @@ class SidebarScaffold extends StatelessWidget {
         ),
 
         // Main content area
-        Expanded(
-          child: child,
-        ),
+        Expanded(child: child),
       ],
     );
   }
+}
+
+/// Marks a subtree that already shows the quick-access bar, so a nested
+/// [SidebarScaffold] doesn't draw a second one, and carries the user and
+/// section for [SidebarScaffold.inherit].
+class _QuickAccessScope extends InheritedWidget {
+  final Map<String, dynamic> currentUser;
+  final String? currentPageId;
+
+  const _QuickAccessScope({
+    required this.currentUser,
+    required this.currentPageId,
+    required super.child,
+  });
+
+  @override
+  bool updateShouldNotify(_QuickAccessScope oldWidget) => false;
 }
 
 /// Navigation helper for sidebar-aware navigation
@@ -74,21 +148,14 @@ class SidebarNavigator {
     final sidebarState = SidebarStateProvider.maybeOf(context);
     sidebarState?.setSelectedPage(pageId);
 
-    // Check if we should show sidebar
-    final screenSize = MediaQuery.of(context).size;
-    final shortestSide = screenSize.shortestSide;
-    final showSidebar = shortestSide >= 700;
-
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: pageId,
-                child: screen,
-              )
-            : screen,
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: pageId,
+          child: screen,
+        ),
       ),
     );
   }
@@ -104,21 +171,14 @@ class SidebarNavigator {
     final sidebarState = SidebarStateProvider.maybeOf(context);
     sidebarState?.setSelectedPage(pageId);
 
-    // Check if we should show sidebar
-    final screenSize = MediaQuery.of(context).size;
-    final shortestSide = screenSize.shortestSide;
-    final showSidebar = shortestSide >= 700;
-
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: pageId,
-                child: screen,
-              )
-            : screen,
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: pageId,
+          child: screen,
+        ),
       ),
     );
   }
@@ -134,21 +194,14 @@ class SidebarNavigator {
     final sidebarState = SidebarStateProvider.maybeOf(context);
     sidebarState?.setSelectedPage(pageId);
 
-    // Check if we should show sidebar
-    final screenSize = MediaQuery.of(context).size;
-    final shortestSide = screenSize.shortestSide;
-    final showSidebar = shortestSide >= 700;
-
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
-        builder: (_) => showSidebar
-            ? SidebarScaffold(
-                currentUser: currentUser,
-                currentPageId: pageId,
-                child: screen,
-              )
-            : screen,
+        builder: (_) => SidebarScaffold(
+          currentUser: currentUser,
+          currentPageId: pageId,
+          child: screen,
+        ),
       ),
       (route) => false,
     );

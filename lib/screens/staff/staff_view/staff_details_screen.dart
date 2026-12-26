@@ -6,6 +6,7 @@ import '../../../db/database_helper.dart';
 import '../../../models/staff.dart';
 import '../../../utils/permission_helper.dart';
 import 'staff_edit_screen.dart';
+import '../../../navigation/sidebar_scaffold.dart';
 
 class StaffDetailsScreen extends StatefulWidget {
   final int staffId;
@@ -97,7 +98,7 @@ class _StaffDetailsScreenState extends State<StaffDetailsScreen> {
                     final result = await Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => StaffEditScreen(staff: _staff!),
+                        builder: (_) => SidebarScaffold.inherit(context, StaffEditScreen(staff: _staff!)),
                       ),
                     );
                     if (result == true) _loadStaff();

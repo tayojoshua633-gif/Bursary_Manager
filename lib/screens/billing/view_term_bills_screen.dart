@@ -17,6 +17,7 @@ import '../../utils/usb_printer_manager.dart';
 import '../../utils/sms_service.dart';
 import '../settings/usb_printer_screen.dart';
 import '../../widgets/quick_access_sidebar.dart';
+import '../../navigation/sidebar_scaffold.dart';
 
 class ViewTermBillsScreen extends StatefulWidget {
   const ViewTermBillsScreen({super.key});
@@ -633,7 +634,7 @@ class _ViewTermBillsScreenState extends State<ViewTermBillsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Connect a USB printer first'), duration: Duration(seconds: 2)),
       );
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const UsbPrinterScreen()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const UsbPrinterScreen())));
       if (!UsbPrinterManager.isConnected) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

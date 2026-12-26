@@ -1,3 +1,4 @@
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -5,7 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 class PDFGenerator {
   /// Generate PDF for the student list
   static Future<File> generateStudentListPDF(List<Map<String, dynamic>> students) async {
-    final pdf = pw.Document();
+    final pdf = pw.Document(theme: PdfAppTheme.theme);
 
     pdf.addPage(
       pw.Page(

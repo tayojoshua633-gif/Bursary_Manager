@@ -585,21 +585,16 @@ class _SaleRecordScreenState extends State<SaleRecordScreen> {
           'username': _currentUsername ?? 'User',
         };
 
-        // Check if we should show sidebar
         if (!mounted) return;
-        final screenSize = MediaQuery.of(context).size;
-        final showSidebar = screenSize.shortestSide >= 700;
 
         await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => showSidebar
-                ? SidebarScaffold(
-                    currentUser: currentUser,
-                    currentPageId: 'stock_sales/record_sale',
-                    child: SaleReceiptScreen(saleIds: saleIds),
-                  )
-                : SaleReceiptScreen(saleIds: saleIds),
+            builder: (_) => SidebarScaffold(
+              currentUser: currentUser,
+              currentPageId: 'stock_sales/record_sale',
+              child: SaleReceiptScreen(saleIds: saleIds),
+            ),
           ),
         );
       }

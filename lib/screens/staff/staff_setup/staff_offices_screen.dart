@@ -4,6 +4,7 @@ import '../../../db/database_helper.dart';
 import '../../../models/staff_office.dart';
 import 'staff_office_form_screen.dart';
 import '../../../widgets/quick_access_sidebar.dart';
+import '../../../navigation/sidebar_scaffold.dart';
 
 class StaffOfficesScreen extends StatefulWidget {
   const StaffOfficesScreen({super.key});
@@ -98,7 +99,7 @@ class _StaffOfficesScreenState extends State<StaffOfficesScreen> {
         onPressed: () async {
           final result = await Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const StaffOfficeFormScreen()),
+            MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const StaffOfficeFormScreen())),
           );
           if (result == true) _loadOffices();
         },
@@ -123,7 +124,7 @@ class _StaffOfficesScreenState extends State<StaffOfficesScreen> {
                         onPressed: () async {
                           final result = await Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const StaffOfficeFormScreen()),
+                            MaterialPageRoute(builder: (_) => SidebarScaffold.inherit(context, const StaffOfficeFormScreen())),
                           );
                           if (result == true) _loadOffices();
                         },
@@ -161,7 +162,7 @@ class _StaffOfficesScreenState extends State<StaffOfficesScreen> {
                                 final result = await Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => StaffOfficeFormScreen(office: office),
+                                    builder: (_) => SidebarScaffold.inherit(context, StaffOfficeFormScreen(office: office)),
                                   ),
                                 );
                                 if (result == true) _loadOffices();
