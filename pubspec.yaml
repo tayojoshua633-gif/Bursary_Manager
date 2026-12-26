@@ -127,6 +127,7 @@ flutter:
     #
     # Keep empty for now unless you add images.
     - assets/
+    - assets/fonts/
     - assets/sounds/
 
 # App Icon Configuration

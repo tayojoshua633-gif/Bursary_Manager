@@ -10,6 +10,8 @@ import '../screens/sessions/session_term_management_screen.dart';
 import '../screens/students/student_list_screen.dart';
 import '../screens/students/new_students_screen.dart';
 import '../screens/students/admission_register_screen.dart';
+import '../screens/students/student_data_sheet_screen.dart';
+import '../screens/students/student_population_screen.dart';
 import '../screens/students/student_promotion_screen.dart';
 import '../screens/students/deactivate_student_screen.dart';
 import '../screens/students/inactive_students_screen.dart';
@@ -241,6 +243,22 @@ class MenuData {
               color: Colors.indigo,
               permissionModule: 'students_view',
               pageBuilder: (_) => const AdmissionRegisterScreen(),
+            ),
+            SidebarMenuItem(
+              id: StudentDataSheetScreen.pageId,
+              title: 'Student Data Sheet',
+              icon: Icons.table_chart_outlined,
+              color: Colors.brown,
+              permissionModule: 'students_view',
+              pageBuilder: (_) => const StudentDataSheetScreen(),
+            ),
+            SidebarMenuItem(
+              id: StudentPopulationScreen.pageId,
+              title: 'Student Population',
+              icon: Icons.groups_outlined,
+              color: Colors.deepOrange,
+              permissionModule: 'students_view',
+              pageBuilder: (_) => const StudentPopulationScreen(),
             ),
           ],
         ),

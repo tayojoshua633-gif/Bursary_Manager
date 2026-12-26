@@ -1,5 +1,6 @@
 // lib/main.dart
 
+import 'package:bursary_manager/utils/pdf_theme.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -85,6 +86,7 @@ void main() async {
   }
 
   await SoundService.instance.init();
+  await PdfAppTheme.init();
 
   if (_isDesktop) {
     await windowManager.ensureInitialized();

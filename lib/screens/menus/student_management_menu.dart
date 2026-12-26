@@ -6,6 +6,8 @@ import '../../navigation/sidebar_scaffold.dart';
 import '../students/student_list_screen.dart';
 import '../students/new_students_screen.dart';
 import '../students/admission_register_screen.dart';
+import '../students/student_data_sheet_screen.dart';
+import '../students/student_population_screen.dart';
 import '../students/student_promotion_screen.dart';
 import '../students/deactivate_student_screen.dart';
 import '../students/inactive_students_screen.dart';
@@ -113,6 +115,26 @@ class StudentManagementMenu extends StatelessWidget {
             color: Colors.indigo,
             page: const AdmissionRegisterScreen(),
             pageId: 'student_management/admission_register',
+          ),
+          _permissionMenuCard(
+            context,
+            module: 'students_view',
+            title: 'Student Data Sheet',
+            subtitle: 'All details & missing info',
+            icon: Icons.table_chart_outlined,
+            color: Colors.brown,
+            page: const StudentDataSheetScreen(),
+            pageId: StudentDataSheetScreen.pageId,
+          ),
+          _permissionMenuCard(
+            context,
+            module: 'students_view',
+            title: 'Student Population',
+            subtitle: 'Active boys & girls by class/division',
+            icon: Icons.groups_outlined,
+            color: Colors.deepOrange,
+            page: const StudentPopulationScreen(),
+            pageId: StudentPopulationScreen.pageId,
           ),
         ],
       ),
