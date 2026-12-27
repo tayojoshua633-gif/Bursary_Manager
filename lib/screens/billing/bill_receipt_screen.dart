@@ -32,7 +32,7 @@ class _BillReceiptScreenState extends State<BillReceiptScreen> {
   Map<String, dynamic>? _billHeader;
 
   List<Map<String, dynamic>> _breakdown = [];
-  // One line per grant, shown under the term total.
+  // The grants line (one total), shown under the term total.
   List<Map<String, dynamic>> _grantLines = [];
 
   double _billTotal = 0;

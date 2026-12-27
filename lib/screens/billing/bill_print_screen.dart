@@ -54,7 +54,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
   Map<String, dynamic>? _school;
   Map<String, dynamic>? _bill;
   List<Map<String, dynamic>> _breakdown = [];
-  // One line per grant, shown below the subtotal like Previous Balance.
+  // The grants line (one total), shown below the subtotal like Previous Balance.
   List<Map<String, dynamic>> _grantLines = [];
   double get _grantTotal => BillLines.total(_grantLines);
 

@@ -156,7 +156,7 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
           ORDER BY bi.id ASC
         ''', [_billId]);
 
-        // One line per grant, shown under the Current Term Total.
+        // The grants line (one total), shown under the Current Term Total.
         _grantLines = BillLines.grants(breakdownRows);
 
         _lines = breakdownRows

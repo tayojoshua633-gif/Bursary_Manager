@@ -126,7 +126,7 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
             WHERE sfb.billId = ?
             ORDER BY sfb.id ASC
           ''', [bill['id']]);
-          // Fees first, then one line per grant (a deduction).
+          // Fees first, then the grants line (a deduction).
           billItems = BillLines.feesThenGrants(items.map((item) => Map<String, dynamic>.from(item)));
         }
 

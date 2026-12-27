@@ -183,7 +183,7 @@ class _ClassBillsScreenState extends State<ClassBillsScreen> {
             'grantEnrolmentId': item['grantEnrolmentId'],
           });
     }
-    // Fees first, then one line per grant (shown in teal, as a deduction).
+    // Fees first, then the grants line (shown in teal, as a deduction).
     itemsByStudent.updateAll((_, rows) => BillLines.feesThenGrants(rows));
 
     // Merge currentTermFee + freshPreviousBalance into a single grandTotal field
