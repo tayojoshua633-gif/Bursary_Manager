@@ -246,9 +246,26 @@ extension GrantsDb on DatabaseHelper {
     if (action != null) history.add({'at': now, 'by': by, 'action': action});
 
     final row = <String, dynamic>{};
-    for (final k in ['startTerm', 'startSession', 'endTerm', 'endSession', 'note', 'reference']) {
+    for (final k in ['schemeId', 'startTerm', 'startSession', 'endTerm', 'endSession', 'note', 'reference']) {
       if (data.containsKey(k)) row[k] = data[k];
     }
+
+    // Same rule as enrolling: a student can't be on the same scheme twice
+    // for overlapping terms.
+    final merged = {...rows.first, ...row};
+    final newStart = DatabaseHelper.termSortKey(merged['startTerm'] as String, merged['startSession'] as String);
+    final newEnd = _endKey(merged['endTerm'], merged['endSession']);
+    final others = await db.query('grant_enrolments',
+        where: 'schemeId = ? AND studentId = ? AND id != ?',
+        whereArgs: [merged['schemeId'], merged['studentId'], id]);
+    final overlaps = others.any((e) {
+      final s = DatabaseHelper.termSortKey(e['startTerm'] as String, e['startSession'] as String);
+      return s <= newEnd && newStart <= _endKey(e['endTerm'], e['endSession']);
+    });
+    if (overlaps) {
+      throw StateError('This student is already on that scheme for some of those terms.');
+    }
+
     return db.update(
       'grant_enrolments',
       {...row, 'history': jsonEncode(history), 'updatedAt': now},

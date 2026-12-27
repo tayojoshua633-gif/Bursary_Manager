@@ -171,4 +171,29 @@ void main() {
     expect(r['inserted'], 0);
     expect(r['skipped'], 1);
   });
+
+  test('edit can move a student to another scheme, but not onto one twice', () async {
+    final bursary = await helper.insertGrantScheme({
+      'name': 'Bursary', 'grantType': 'fixed', 'value': 10000, 'coverage': 'all',
+    });
+    // Move the (ended) Staff Child enrolment to Bursary, open-ended.
+    await helper.updateGrantEnrolment(enrolmentId,
+        {'schemeId': bursary, 'endTerm': null, 'endSession': null},
+        action: 'Moved from Staff Child to Bursary', by: 'test');
+    final moved = (await helper.getGrantEnrolments(studentId: studentId))
+        .firstWhere((e) => e['id'] == enrolmentId);
+    expect(moved['schemeId'], bursary);
+    expect(moved['history'].toString(), contains('Moved from Staff Child to Bursary'));
+
+    // A second Bursary enrolment for overlapping terms is refused on edit too.
+    final other = await helper.insertGrantEnrolments([
+      {'schemeId': halfTuitionScheme, 'studentId': studentId,
+        'startTerm': '1st Term', 'startSession': '2027/2028'},
+    ]);
+    final otherId = (other['ids'] as List).first as int;
+    expect(
+      () => helper.updateGrantEnrolment(otherId, {'schemeId': bursary}),
+      throwsA(isA<StateError>()),
+    );
+  });
 }

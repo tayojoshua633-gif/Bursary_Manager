@@ -177,11 +177,25 @@ class _GrantBeneficiariesScreenState extends State<GrantBeneficiariesScreen> {
   Future<void> _edit(Map<String, dynamic> e) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _EditEnrolmentDialog(enrolment: e, sessions: _sessions, current: _current),
+      builder: (_) => _EditEnrolmentDialog(
+          enrolment: e, schemes: _schemes, sessions: _sessions, current: _current),
     );
     if (result == null) return;
     final oldStart = GrantHelper.startOf(e);
-    await _db.updateGrantEnrolment(e['id'] as int, result, action: 'Edited', by: _user);
+    final newScheme = _schemes.where((s) => s['id'] == result['schemeId']).firstOrNull;
+    final moved = result['schemeId'] != e['schemeId'];
+    try {
+      await _db.updateGrantEnrolment(e['id'] as int, result,
+          action: moved ? 'Moved from ${e['schemeName']} to ${newScheme?['name'] ?? 'another scheme'}' : 'Edited',
+          by: _user);
+    } catch (err) {
+      if (!mounted) return;
+      final msg = err.toString().replaceFirst(RegExp(r'^(Bad state|Exception): '), '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: Colors.red),
+      );
+      return;
+    }
     final newStart = TermRef(result['startTerm'] as String, result['startSession'] as String);
     await _afterChange(e, from: oldStart.key < newStart.key ? oldStart : newStart);
   }
@@ -428,7 +442,7 @@ class _GrantBeneficiariesScreenState extends State<GrantBeneficiariesScreen> {
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'extend', child: Text('Extend')),
                 PopupMenuItem(value: 'end', child: Text('End grant')),
-                PopupMenuItem(value: 'edit', child: Text('Edit dates / note')),
+                PopupMenuItem(value: 'edit', child: Text('Edit')),
                 PopupMenuItem(value: 'history', child: Text('History')),
                 PopupMenuItem(value: 'delete', child: Text('Remove completely')),
               ],
@@ -484,15 +498,18 @@ class _TermPickerDialogState extends State<_TermPickerDialog> {
 
 class _EditEnrolmentDialog extends StatefulWidget {
   final Map<String, dynamic> enrolment;
+  final List<Map<String, dynamic>> schemes;
   final List<String> sessions;
   final TermRef current;
-  const _EditEnrolmentDialog({required this.enrolment, required this.sessions, required this.current});
+  const _EditEnrolmentDialog(
+      {required this.enrolment, required this.schemes, required this.sessions, required this.current});
 
   @override
   State<_EditEnrolmentDialog> createState() => _EditEnrolmentDialogState();
 }
 
 class _EditEnrolmentDialogState extends State<_EditEnrolmentDialog> {
+  late int _schemeId = widget.enrolment['schemeId'] as int;
   late TermRef _start = GrantHelper.startOf(widget.enrolment);
   late TermRef? _end = GrantHelper.endOf(widget.enrolment);
   late final TextEditingController _note =
@@ -520,7 +537,7 @@ class _EditEnrolmentDialogState extends State<_EditEnrolmentDialog> {
   Widget build(BuildContext context) {
     final invalid = _end != null && _end!.key < _start.key;
     return AlertDialog(
-      title: const Text('Edit enrolment'),
+      title: Text('Edit – ${GrantHelper.studentName(widget.enrolment)}'),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -528,6 +545,30 @@ class _EditEnrolmentDialogState extends State<_EditEnrolmentDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              DropdownButtonFormField<int>(
+                initialValue: _schemeId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Grant scheme', border: OutlineInputBorder()),
+                items: [
+                  for (final s in widget.schemes)
+                    if (s['isActive'] != 0 || s['id'] == widget.enrolment['schemeId'])
+                      DropdownMenuItem(
+                        value: s['id'] as int,
+                        child: Text('${s['name']}${s['isActive'] == 0 ? ' (switched off)' : ''}',
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                ],
+                onChanged: (v) => setState(() => _schemeId = v ?? _schemeId),
+              ),
+              Builder(builder: (_) {
+                final s = widget.schemes.where((x) => x['id'] == _schemeId).firstOrNull;
+                if (s == null) return const SizedBox(height: 12);
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 12),
+                  child: Text(GrantHelper.describe(s),
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                );
+              }),
               const Text('Starts', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               TermSessionPicker(
@@ -582,6 +623,7 @@ class _EditEnrolmentDialogState extends State<_EditEnrolmentDialog> {
           onPressed: invalid
               ? null
               : () => Navigator.pop(context, {
+                    'schemeId': _schemeId,
                     'startTerm': _start.term,
                     'startSession': _start.session,
                     'endTerm': _end?.term,
