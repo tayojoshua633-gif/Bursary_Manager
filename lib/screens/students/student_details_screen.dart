@@ -23,6 +23,7 @@ import '../../widgets/term_session_filter.dart';
 import '../../utils/payment_date_time_formatter.dart';
 import '../../utils/age_helper.dart';
 import '../../utils/student_bill_actions.dart';
+import '../../utils/bill_lines.dart';
 
 class StudentDetailsScreen extends StatefulWidget {
   final Student student;
@@ -196,7 +197,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> with RouteA
         // Load bill items from student_fee_breakdown table
         // Use NULLIF to treat empty strings as NULL, then COALESCE to get the best available name
         final items = await db.rawQuery('''
-          SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount,
+          SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount, sfb.grantEnrolmentId,
                  COALESCE(
                    NULLIF(TRIM(sfb.label), ''),
                    fi.name,
@@ -1094,7 +1095,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> with RouteA
                         ],
 
                         // BILL BREAKDOWN SECTION
-                        if (_billItems.isNotEmpty) ...[
+                        if (BillLines.fees(_billItems).isNotEmpty) ...[
                           Row(
                             children: [
                               Icon(Icons.list_alt, size: ds.iconSize * 0.8, color: Colors.teal.shade600),
@@ -1110,7 +1111,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> with RouteA
                             ],
                           ),
                           SizedBox(height: ds.cardPadding * 0.3),
-                          ..._billItems.map((item) => Padding(
+                          ...BillLines.fees(_billItems).map((item) => Padding(
                             padding: EdgeInsets.symmetric(vertical: ds.cardPadding * 0.15),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1132,13 +1133,19 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> with RouteA
                         ],
 
                         // Summary section
-                        _billRow('Current Term Bill', _currentTermBill, ds),
+                        // Current Term Bill is the fees before grants; each
+                        // grant is taken off below it, like Previous Balance.
+                        _billRow('Current Term Bill',
+                            _currentTermBill - BillLines.total(BillLines.grants(_billItems)), ds),
+                        for (final g in BillLines.grants(_billItems))
+                          _billRow(g['label'] as String, g['amount'] as double, ds,
+                              color: Colors.teal.shade700),
                         if (_previousBalance != 0)
                           _billRow(
                             _previousBalance > 0
                                 ? (_hasCurrentTermBill ? 'Previous Balance' : 'Previous Balance (no bill yet)')
                                 : 'Previous Credit',
-                            _previousBalance.abs(),
+                            _previousBalance,
                             ds,
                             color: _previousBalance > 0
                                 ? Colors.orange.shade700
@@ -1817,7 +1824,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> with RouteA
             ),
           ),
           Text(
-            '₦${NumberFormat('#,##0.00').format(amount)}',
+            '${amount < 0 ? '−' : ''}₦${NumberFormat('#,##0.00').format(amount.abs())}',
             style: TextStyle(
               fontSize: ds.bodyFontSize,
               fontWeight: bold ? FontWeight.bold : FontWeight.w500,

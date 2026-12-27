@@ -23,6 +23,7 @@ import 'siblings_payment_history_screen.dart';
 import '../../utils/sms_service.dart';
 import '../../widgets/student_quick_access_bar.dart';
 import '../../navigation/sidebar_scaffold.dart';
+import '../../utils/bill_lines.dart';
 
 class SiblingsInformationScreen extends StatefulWidget {
   final Map<String, dynamic> siblingGroup;
@@ -114,7 +115,7 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
 
           // Load bill items for this student
           final items = await db.rawQuery('''
-            SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount,
+            SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount, sfb.grantEnrolmentId,
                    COALESCE(
                      NULLIF(TRIM(sfb.label), ''),
                      fi.name,
@@ -125,7 +126,8 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
             WHERE sfb.billId = ?
             ORDER BY sfb.id ASC
           ''', [bill['id']]);
-          billItems = items.map((item) => Map<String, dynamic>.from(item)).toList();
+          // Fees first, then one line per grant (a deduction).
+          billItems = BillLines.feesThenGrants(items.map((item) => Map<String, dynamic>.from(item)));
         }
 
         // Get total payments for current term
@@ -842,12 +844,16 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(feeName,
-                                    style: const TextStyle(fontSize: 12)),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: item['isGrant'] == true ? Colors.teal.shade700 : null)),
                               ),
                               Text(
-                                '\u20A6${formatter.format(amount)}',
-                                style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w500),
+                                '${amount < 0 ? '\u2212' : ''}\u20A6${formatter.format(amount.abs())}',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: item['isGrant'] == true ? Colors.teal.shade700 : null),
                               ),
                             ],
                           ),
@@ -1251,12 +1257,14 @@ class _SiblingsInformationScreenState extends State<SiblingsInformationScreen> {
                                 pw.Expanded(
                                   child: pw.Text(
                                     item['feeName']?.toString() ?? 'Fee Item',
-                                    style: const pw.TextStyle(fontSize: 9),
+                                    style: pw.TextStyle(fontSize: 9,
+                                        color: item['isGrant'] == true ? PdfColors.teal700 : PdfColors.black),
                                   ),
                                 ),
                                 pw.Text(
-                                  'N${formatter.format((item['amount'] as num?)?.toDouble() ?? 0)}',
-                                  style: const pw.TextStyle(fontSize: 9),
+                                  '${((item['amount'] as num?)?.toDouble() ?? 0) < 0 ? '-' : ''}N${formatter.format(((item['amount'] as num?)?.toDouble() ?? 0).abs())}',
+                                  style: pw.TextStyle(fontSize: 9,
+                                      color: item['isGrant'] == true ? PdfColors.teal700 : PdfColors.black),
                                 ),
                               ],
                             ),

@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:bursary_manager/data/database_helper_wrapper.dart';
 import 'package:bursary_manager/models/student.dart';
 import 'package:flutter/rendering.dart';
+import '../../utils/bill_lines.dart';
 
 class BillReceiptScreen extends StatefulWidget {
   final int billId;
@@ -31,6 +32,8 @@ class _BillReceiptScreenState extends State<BillReceiptScreen> {
   Map<String, dynamic>? _billHeader;
 
   List<Map<String, dynamic>> _breakdown = [];
+  // One line per grant, shown under the term total.
+  List<Map<String, dynamic>> _grantLines = [];
 
   double _billTotal = 0;
   double _previousBalance = 0;
@@ -92,6 +95,7 @@ class _BillReceiptScreenState extends State<BillReceiptScreen> {
       SELECT 
         sfb.amount,
         sfb.label,
+        sfb.grantEnrolmentId,
         fi.name AS feeName
       FROM student_fee_breakdown sfb
       LEFT JOIN fee_items fi ON fi.id = sfb.feeItemId
@@ -99,7 +103,8 @@ class _BillReceiptScreenState extends State<BillReceiptScreen> {
     ''', [widget.billId]);
 
     // Resolve name: feeName for normal items, label for custom fees
-    _breakdown = rows.map((r) {
+    _grantLines = BillLines.grants(rows);
+    _breakdown = BillLines.fees(rows).map((r) {
       final feeName = r['feeName'];
       final label = r['label'];
 
@@ -271,9 +276,18 @@ class _BillReceiptScreenState extends State<BillReceiptScreen> {
                             "Total for This Term:",
                             style: TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          Text("N$_billTotal"),
+                          Text("N${_billTotal - BillLines.total(_grantLines)}"),
                         ],
                       ),
+                      for (final g in _grantLines)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text("${g['label']}:", style: TextStyle(color: Colors.teal.shade700)),
+                            Text("-N${(g['amount'] as double).abs()}",
+                                style: TextStyle(color: Colors.teal.shade700)),
+                          ],
+                        ),
 
                       const SizedBox(height: 10),
 

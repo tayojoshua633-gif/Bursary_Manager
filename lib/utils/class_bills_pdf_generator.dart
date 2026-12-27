@@ -306,7 +306,7 @@ class ClassBillsPDFGenerator {
               child: pw.Text(name, style: pw.TextStyle(fontSize: 7, color: color)),
             ),
             pw.SizedBox(width: 6),
-            pw.Text('N${formatter.format(amount)}',
+            pw.Text('${amount < 0 ? '-' : ''}N${formatter.format(amount.abs())}',
                 style: pw.TextStyle(fontSize: 7, color: color)),
           ],
         ),
@@ -325,6 +325,7 @@ class ClassBillsPDFGenerator {
           ...items.map((item) => line(
                 (item['feeName'] ?? 'Fee Item').toString(),
                 (item['amount'] as num?)?.toDouble() ?? 0,
+                color: item['isGrant'] == true ? PdfColors.teal700 : PdfColors.black,
               )),
           if (previousBalance > 0)
             line('Previous Balance (B/F)', previousBalance, color: PdfColors.orange700),

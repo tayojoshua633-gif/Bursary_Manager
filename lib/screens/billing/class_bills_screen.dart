@@ -11,6 +11,7 @@ import '../../utils/student_bill_actions.dart';
 import '../../widgets/sibling_mark.dart';
 import '../students/student_details_screen.dart';
 import '../../widgets/quick_access_sidebar.dart';
+import '../../utils/bill_lines.dart';
 
 class ClassBillsScreen extends StatefulWidget {
   const ClassBillsScreen({super.key});
@@ -164,6 +165,7 @@ class _ClassBillsScreenState extends State<ClassBillsScreen> {
     final itemRows = await db.rawQuery('''
       SELECT b.studentId,
              sfb.amount,
+             sfb.grantEnrolmentId,
              COALESCE(NULLIF(TRIM(sfb.label), ''), fi.name, 'Fee Item') as feeName
       FROM student_fee_breakdown sfb
       INNER JOIN student_bills b ON sfb.billId = b.id
@@ -175,8 +177,14 @@ class _ClassBillsScreenState extends State<ClassBillsScreen> {
     for (final item in itemRows) {
       itemsByStudent
           .putIfAbsent(item['studentId'] as int, () => [])
-          .add({'feeName': item['feeName'], 'amount': item['amount']});
+          .add({
+            'feeName': item['feeName'],
+            'amount': item['amount'],
+            'grantEnrolmentId': item['grantEnrolmentId'],
+          });
     }
+    // Fees first, then one line per grant (shown in teal, as a deduction).
+    itemsByStudent.updateAll((_, rows) => BillLines.feesThenGrants(rows));
 
     // Merge currentTermFee + freshPreviousBalance into a single grandTotal field
     final enriched = results.map((row) {
@@ -742,14 +750,18 @@ class _ClassBillsScreenState extends State<ClassBillsScreen> {
                             Expanded(
                               child: Text(
                                 item['feeName'] as String? ?? 'Fee Item',
-                                style: const TextStyle(fontSize: 12),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: item['isGrant'] == true ? Colors.teal.shade700 : null,
+                                ),
                               ),
                             ),
                             Text(
-                              '₦${_formatCurrency((item['amount'] as num?) ?? 0)}',
-                              style: const TextStyle(
+                              '${((item['amount'] as num?) ?? 0) < 0 ? '−' : ''}₦${_formatCurrency(((item['amount'] as num?) ?? 0).abs())}',
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
+                                color: item['isGrant'] == true ? Colors.teal.shade700 : null,
                               ),
                             ),
                           ],

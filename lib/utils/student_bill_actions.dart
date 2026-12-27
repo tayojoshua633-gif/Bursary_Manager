@@ -26,6 +26,7 @@ import 'sms_service.dart';
 import 'thermal_printer_manager.dart';
 import 'usb_printer_manager.dart';
 import '../navigation/sidebar_scaffold.dart';
+import 'bill_lines.dart';
 
 /// Everything the bill actions need about one student's bill for the active term.
 class StudentBillSnapshot {
@@ -125,7 +126,7 @@ class StudentBillActions {
       currentTermBill = storedTotal - storedPrevBalance;
 
       final items = await db.rawQuery('''
-        SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount,
+        SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount, sfb.grantEnrolmentId,
                COALESCE(NULLIF(TRIM(sfb.label), ''), fi.name, 'Fee Item') as feeName
         FROM student_fee_breakdown sfb
         LEFT JOIN fee_items fi ON sfb.feeItemId = fi.id
@@ -447,7 +448,7 @@ class StudentBillActions {
               pw.SizedBox(height: 20),
 
               // Bill Items Table
-              if (b.billItems.isNotEmpty) ...[
+              if (BillLines.fees(b.billItems).isNotEmpty) ...[
                 pw.Text('Bill Breakdown', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
                 pw.SizedBox(height: 8),
                 pw.TableHelper.fromTextArray(
@@ -457,7 +458,7 @@ class StudentBillActions {
                   cellAlignments: {0: pw.Alignment.centerLeft, 1: pw.Alignment.centerRight},
                   data: [
                     ['Fee Item', 'Amount'],
-                    ...b.billItems.map((item) => [
+                    ...BillLines.fees(b.billItems).map((item) => [
                       item['feeName']?.toString() ?? 'Fee Item',
                       'N${formatter.format((item['amount'] as num?)?.toDouble() ?? 0)}',
                     ]),
@@ -480,15 +481,25 @@ class StudentBillActions {
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
                         pw.Text('Current Term Bill:', style: const pw.TextStyle(fontSize: 11)),
-                        pw.Text('N${formatter.format(b.currentTermBill)}'),
+                        pw.Text('N${formatter.format(b.currentTermBill - BillLines.total(BillLines.grants(b.billItems)))}'),
                       ],
                     ),
+                    // Grants are taken off below the Current Term Bill.
+                    for (final g in BillLines.grants(b.billItems))
+                      pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Text('${g['label']}:', style: const pw.TextStyle(fontSize: 11)),
+                          pw.Text('-N${formatter.format((g['amount'] as double).abs())}',
+                              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: PdfColors.teal700)),
+                        ],
+                      ),
                     if (b.previousBalance != 0)
                       pw.Row(
                         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                         children: [
                           pw.Text(b.previousBalance > 0 ? 'Previous Balance:' : 'Previous Credit:', style: const pw.TextStyle(fontSize: 11)),
-                          pw.Text('N${formatter.format(b.previousBalance.abs())}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: b.previousBalance > 0 ? PdfColors.orange700 : PdfColors.green700)),
+                          pw.Text('${b.previousBalance < 0 ? '-' : ''}N${formatter.format(b.previousBalance.abs())}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: b.previousBalance > 0 ? PdfColors.orange700 : PdfColors.green700)),
                         ],
                       ),
                     pw.Divider(),
@@ -701,7 +712,7 @@ class StudentBillActions {
 
       // Build fee items for thermal print
       final List<Map<String, dynamic>> feeItems = [];
-      for (final item in b.billItems) {
+      for (final item in BillLines.feesThenGrants(b.billItems)) {
         feeItems.add(<String, dynamic>{
           'name': item['feeName']?.toString() ?? 'Fee',
           'amount': (item['amount'] as num?)?.toDouble() ?? 0.0,
@@ -801,7 +812,7 @@ class StudentBillActions {
           'amount': b.previousBalance,
         });
       }
-      for (final item in b.billItems) {
+      for (final item in BillLines.feesThenGrants(b.billItems)) {
         feeItems.add({
           'name': item['feeName']?.toString() ?? 'Fee',
           'amount': (item['amount'] as num?)?.toDouble() ?? 0.0,
@@ -865,7 +876,7 @@ class StudentBillActions {
       termBill = storedTotal - storedPrevBal;
 
       final items = await db.rawQuery('''
-        SELECT sfb.id, sfb.feeItemId, sfb.amount,
+        SELECT sfb.id, sfb.feeItemId, sfb.amount, sfb.grantEnrolmentId,
                COALESCE(NULLIF(TRIM(sfb.label), ''), fi.name, 'Fee Item') as feeName
         FROM student_fee_breakdown sfb
         LEFT JOIN fee_items fi ON sfb.feeItemId = fi.id
@@ -1079,7 +1090,8 @@ class _TermComparisonSheetState extends State<_TermComparisonSheet> {
     final prevGrandTotal = (_compareData['grandTotal'] as num).toDouble();
     final prevTotalPaid = (_compareData['totalPaid'] as num).toDouble();
     final prevOutstanding = (_compareData['outstanding'] as num).toDouble();
-    final prevBillItems = List<Map<String, dynamic>>.from(_compareData['billItems'] as List);
+    final prevBillItems = BillLines.feesThenGrants(
+        List<Map<String, dynamic>>.from(_compareData['billItems'] as List));
     final prevPayments = List<Map<String, dynamic>>.from(_compareData['payments'] as List);
     final currentTerm = widget.currentTerm;
     final currentSession = widget.currentSession;
@@ -1367,11 +1379,11 @@ class _TermComparisonSheetState extends State<_TermComparisonSheet> {
                                   ),
                                 ),
                                 Text(
-                                  '₦${fmt.format(amount)}',
+                                  '${amount < 0 ? '−' : ''}₦${fmt.format(amount.abs())}',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w500,
-                                    color: Colors.grey.shade800,
+                                    color: item['isGrant'] == true ? Colors.teal.shade700 : Colors.grey.shade800,
                                   ),
                                 ),
                               ],

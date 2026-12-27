@@ -24,6 +24,7 @@ import '../settings/usb_printer_screen.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'parent_form_screen.dart';
 import '../../navigation/sidebar_scaffold.dart';
+import '../../utils/bill_lines.dart';
 
 class ParentDetailsScreen extends StatefulWidget {
   final Parent parent;
@@ -160,7 +161,7 @@ class _ParentDetailsScreenState extends State<ParentDetailsScreen> {
 
           // Load bill items for this child
           final items = await db.rawQuery('''
-            SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount,
+            SELECT sfb.id, sfb.billId, sfb.feeItemId, sfb.amount, sfb.grantEnrolmentId,
                    COALESCE(
                      NULLIF(TRIM(sfb.label), ''),
                      fi.name,
@@ -171,7 +172,8 @@ class _ParentDetailsScreenState extends State<ParentDetailsScreen> {
             WHERE sfb.billId = ?
             ORDER BY sfb.id ASC
           ''', [bill['id']]);
-          billItems = items.map((item) => Map<String, dynamic>.from(item)).toList();
+          // Fees first, then one line per grant (a deduction).
+          billItems = BillLines.feesThenGrants(items.map((item) => Map<String, dynamic>.from(item)));
         }
 
         // Get total payments for current term
@@ -935,12 +937,14 @@ class _ParentDetailsScreenState extends State<ParentDetailsScreen> {
                                 pw.Expanded(
                                   child: pw.Text(
                                     item['feeName']?.toString() ?? 'Fee Item',
-                                    style: const pw.TextStyle(fontSize: 9),
+                                    style: pw.TextStyle(fontSize: 9,
+                                        color: item['isGrant'] == true ? PdfColors.teal700 : PdfColors.black),
                                   ),
                                 ),
                                 pw.Text(
-                                  'N${formatter.format((item['amount'] as num?)?.toDouble() ?? 0)}',
-                                  style: const pw.TextStyle(fontSize: 9),
+                                  '${((item['amount'] as num?)?.toDouble() ?? 0) < 0 ? '-' : ''}N${formatter.format(((item['amount'] as num?)?.toDouble() ?? 0).abs())}',
+                                  style: pw.TextStyle(fontSize: 9,
+                                      color: item['isGrant'] == true ? PdfColors.teal700 : PdfColors.black),
                                 ),
                               ],
                             ),

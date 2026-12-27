@@ -21,6 +21,7 @@ import '../../screens/settings/usb_printer_screen.dart';
 import '../../utils/usb_printer_manager.dart';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import '../../navigation/sidebar_scaffold.dart';
+import '../../utils/bill_lines.dart';
 
 class BillPrintScreen extends StatefulWidget {
   final int billId;
@@ -53,6 +54,9 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
   Map<String, dynamic>? _school;
   Map<String, dynamic>? _bill;
   List<Map<String, dynamic>> _breakdown = [];
+  // One line per grant, shown below the subtotal like Previous Balance.
+  List<Map<String, dynamic>> _grantLines = [];
+  double get _grantTotal => BillLines.total(_grantLines);
 
   double _previousBalance = 0.0;
   double _subtotal = 0.0;
@@ -101,6 +105,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
           bi.feeItemId,
           bi.amount,
           bi.label as savedLabel,
+          bi.grantEnrolmentId,
           fi.name as feeItemName
         FROM student_fee_breakdown bi
         LEFT JOIN fee_items fi ON bi.feeItemId = fi.id
@@ -108,7 +113,8 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
         ORDER BY bi.id ASC
       ''', [widget.billId]);
 
-      _breakdown = rawBreakdown.map((row) {
+      _grantLines = BillLines.grants(rawBreakdown);
+      _breakdown = BillLines.fees(rawBreakdown).map((row) {
         final feeName = row['feeItemName']?.toString() ?? 
                        row['savedLabel']?.toString() ?? 
                        'Fee';
@@ -131,8 +137,8 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
         (sum, item) => sum + ((item['amount'] as num?)?.toDouble() ?? 0.0),
       );
 
-      // Grand total = fresh previous balance + current term fee subtotal
-      _grandTotal = _previousBalance + _subtotal;
+      // Grand total = fresh previous balance + current term fees - grants
+      _grandTotal = _previousBalance + _subtotal + _grantTotal;
     }
 
     // Calculate total paid for this term
@@ -719,6 +725,24 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
                       ],
                     ),
 
+                    // Grants, taken off the current term fees
+                    for (final g in _grantLines) ...[
+                      pw.SizedBox(height: 10),
+                      pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Text(
+                            '${g['label']}:',
+                            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.teal700),
+                          ),
+                          pw.Text(
+                            '-N ${NumberFormat("#,##0.00").format((g['amount'] as double).abs())}',
+                            style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.teal700),
+                          ),
+                        ],
+                      ),
+                    ],
+
                     // Previous Balance/Credit row (if any)
                     if (_previousBalance != 0) ...[
                       pw.SizedBox(height: 10),
@@ -730,7 +754,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
                             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _previousBalance > 0 ? PdfColors.orange700 : PdfColors.green700),
                           ),
                           pw.Text(
-                            'N ${NumberFormat("#,##0.00").format(_previousBalance.abs())}',
+                            '${_previousBalance < 0 ? '-' : ''}N ${NumberFormat("#,##0.00").format(_previousBalance.abs())}',
                             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _previousBalance > 0 ? PdfColors.orange700 : PdfColors.green700),
                           ),
                         ],
@@ -1041,6 +1065,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
           'amount': amount,
         };
       }).toList());
+      feeItems.addAll(_grantLines.map((g) => {'name': g['label'], 'amount': g['amount']}));
 
       // Print via Bluetooth
       await ThermalPrinterManager.printBill(
@@ -1194,6 +1219,7 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
             'name': item['label']?.toString() ?? 'Fee',
             'amount': (item['amount'] as num?)?.toDouble() ?? 0.0,
           }));
+      feeItems.addAll(_grantLines.map((g) => {'name': g['label'], 'amount': g['amount']}));
 
       await UsbPrinterManager.printBill(
         schoolName: schoolName,
@@ -1374,11 +1400,20 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
                       size,
                       bold: true,
                     ),
+                    for (final g in _grantLines) ...[
+                      pw.SizedBox(height: size.lineSpacing),
+                      _buildThermalRow(
+                        '${g['label']}:',
+                        '-N ${NumberFormat("#,##0.00").format((g['amount'] as double).abs())}',
+                        size,
+                        bold: true,
+                      ),
+                    ],
                     if (_previousBalance != 0) ...[
                       pw.SizedBox(height: size.lineSpacing),
                       _buildThermalRow(
                         _previousBalance > 0 ? 'Previous:' : 'Credit:',
-                        'N ${NumberFormat("#,##0.00").format(_previousBalance.abs())}',
+                        '${_previousBalance < 0 ? '-' : ''}N ${NumberFormat("#,##0.00").format(_previousBalance.abs())}',
                         size,
                         bold: true,
                       ),
@@ -1758,11 +1793,20 @@ class _BillPrintScreenState extends State<BillPrintScreen> {
             'N${NumberFormat("#,##0.00").format(_subtotal)}',
             bold: true,
           ),
+          for (final g in _grantLines) ...[
+            const SizedBox(height: 8),
+            _buildInfoRow(
+              '${g['label']}:',
+              '-N${NumberFormat("#,##0.00").format((g['amount'] as double).abs())}',
+              bold: true,
+              color: Colors.teal.shade700,
+            ),
+          ],
           if (_previousBalance != 0) ...[
             const SizedBox(height: 8),
             _buildInfoRow(
               _previousBalance > 0 ? 'Previous Balance:' : 'Previous Credit:',
-              'N${NumberFormat("#,##0.00").format(_previousBalance.abs())}',
+              '${_previousBalance < 0 ? '-' : ''}N${NumberFormat("#,##0.00").format(_previousBalance.abs())}',
               bold: true,
               color: _previousBalance > 0 ? Colors.orange.shade700 : Colors.green.shade700,
             ),

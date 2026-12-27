@@ -12,6 +12,7 @@ import '../../utils/navigation_helper.dart';
 import '../../utils/write_guard.dart';
 import '../../widgets/sibling_mark.dart';
 import '../../widgets/student_quick_access_bar.dart';
+import '../../utils/bill_lines.dart';
 
 class BillGenerateScreen extends StatefulWidget {
   final int studentId;
@@ -155,13 +156,8 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
           ORDER BY bi.id ASC
         ''', [_billId]);
 
-        _grantLines = breakdownRows
-            .where((b) => b['grantEnrolmentId'] != null)
-            .map((b) => {
-                  'label': b['savedLabel']?.toString() ?? 'Grant',
-                  'amount': (b['amount'] as num).toDouble(),
-                })
-            .toList();
+        // One line per grant, shown under the Current Term Total.
+        _grantLines = BillLines.grants(breakdownRows);
 
         _lines = breakdownRows
             .where((b) => b['grantEnrolmentId'] == null)
@@ -1220,7 +1216,7 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
                         SizedBox(height: ds.cardPadding * 0.5),
                         _totalRow(
                           _previousBalance > 0 ? "Previous Balance" : "Previous Credit",
-                          _previousBalance.abs(),
+                          _previousBalance,
                           color: _previousBalance > 0 ? Colors.red : Colors.green,
                           icon: _previousBalance > 0 ? Icons.warning : Icons.savings,
                           ds: ds,
@@ -1358,7 +1354,7 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
               ],
             ),
             Text(
-              "₦${NumberFormat("#,##0.00").format(amount)}",
+              "${amount < 0 ? '−' : ''}₦${NumberFormat("#,##0.00").format(amount.abs())}",
               style: TextStyle(
                 fontSize: ds.titleFontSize,
                 fontWeight: FontWeight.bold,
