@@ -2,7 +2,7 @@ name: bursary_manager
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 16.2.0+1
+version: 16.2.2+1
 
 environment:
   sdk: ^3.10.0
