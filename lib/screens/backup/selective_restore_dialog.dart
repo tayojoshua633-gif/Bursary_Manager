@@ -83,7 +83,8 @@ class _SelectiveRestoreDialogState extends State<SelectiveRestoreDialog> {
     'external_examinations': 'External exam definitions (WAEC, NECO, JAMB, etc.)',
     'examination_registrations': 'Student exam registration records per session',
     'transport_routes': 'Transportation route definitions',
-    'student_transport_allocations': 'Student-to-route assignments',
+    'student_transport_allocations': 'Transport charged on each term\'s bill',
+    'student_transport': 'Students kept on a transport route (every term)',
     'audit_log': 'Financial activity log (who edited/deleted what, and when)',
     'sms_log': 'SMS notification history sent to parents',
   };

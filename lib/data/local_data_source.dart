@@ -2096,8 +2096,9 @@ class LocalDataSource implements DataRepository {
     required int routeId,
     required String term,
     required String session,
+    double? fare,
   }) =>
-      _db.allocateStudentToRoute(studentId: studentId, routeId: routeId, term: term, session: session);
+      _db.allocateStudentToRoute(studentId: studentId, routeId: routeId, term: term, session: session, fare: fare);
 
   @override
   Future<int> removeStudentFromRoute(int studentId, String term, String session) =>

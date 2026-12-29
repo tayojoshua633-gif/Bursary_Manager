@@ -110,6 +110,7 @@ class TransportRoutes {
           routeId: data['routeId'],
           term: data['term'],
           session: data['session'],
+          fare: (data['fare'] as num?)?.toDouble(),
         );
         return _json({'success': true, 'id': id});
       } catch (e) {

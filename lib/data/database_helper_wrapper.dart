@@ -1580,9 +1580,10 @@ class DatabaseHelperWrapper {
     required int routeId,
     required String term,
     required String session,
+    double? fare,
   }) async {
     final repo = await _repository;
-    return repo.allocateStudentToRoute(studentId: studentId, routeId: routeId, term: term, session: session);
+    return repo.allocateStudentToRoute(studentId: studentId, routeId: routeId, term: term, session: session, fare: fare);
   }
 
   Future<int> removeStudentFromRoute(int studentId, String term, String session) async {

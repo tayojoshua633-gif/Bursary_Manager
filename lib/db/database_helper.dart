@@ -141,7 +141,12 @@ class DatabaseHelper {
   // v71: Grants & Scholarships — grant_schemes and grant_enrolments tables,
   //      plus grantEnrolmentId/grantSchemeId/grantFeeItemId on
   //      student_fee_breakdown for the negative "Less: ..." grant rows.
-  static const int _dbVersion = 71;
+  // v72: Transportation allocations stay in place — student_transport holds
+  //      each student's route (and their own fare, if any) from the term they
+  //      joined until they're removed; every bill saved from then on gets the
+  //      Transportation line. student_transport_allocations stays as the
+  //      per-term record of what each bill charged.
+  static const int _dbVersion = 72;
   static const String _defaultDbName = 'bursary_manager.db';
   // Which file the singleton currently points at — mutable (not const) so a
   // Read-Only device can switch between multiple linked schools' cached
@@ -1076,6 +1081,9 @@ class DatabaseHelper {
 
     // Grants & Scholarships
     await createGrantTables(db);
+
+    // Transportation: standing route allocations
+    await _createStudentTransportTable(db);
 
     // Seed default data
     await db.insert('sessions', {'sessionName': '2025/2026', 'isActive': 1});
@@ -3028,6 +3036,11 @@ class DatabaseHelper {
       print('✅ v71: grant schemes/enrolments tables and grant breakdown columns added');
     }
 
+    if (oldVersion < 72) {
+      await _createStudentTransportTable(db, seedFromLatestTerm: true);
+      print('✅ v72: student_transport (standing route allocations) added');
+    }
+
     // ensure session/term exists
     final sess = await db.query('sessions', limit: 1);
     if (sess.isEmpty) {
@@ -4571,6 +4584,9 @@ class DatabaseHelper {
         });
       }
 
+      // Transportation: a student on a route gets the transport line.
+      await applyTransportToBillTxn(txn, billId);
+
       // Grants & Scholarships: add "Less: ..." rows and lower the total.
       await applyGrantsToBillTxn(txn, billId);
 
@@ -4742,6 +4758,47 @@ class DatabaseHelper {
   // ------------------------------------------------------------------
   static const String _kTransportFeeItemName = 'Transportation';
 
+  /// Each student's route, kept every term until they're removed.
+  /// [seedFromLatestTerm] (upgrade only): students allocated in the latest
+  /// term that has allocations stay on their route from that term.
+  static Future<void> _createStudentTransportTable(Database db, {bool seedFromLatestTerm = false}) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS student_transport (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        studentId INTEGER NOT NULL UNIQUE,
+        routeId INTEGER NOT NULL,
+        customFare REAL,
+        startTerm TEXT NOT NULL,
+        startSession TEXT NOT NULL,
+        createdAt TEXT,
+        updatedAt TEXT,
+        FOREIGN KEY (studentId) REFERENCES students(id) ON DELETE CASCADE,
+        FOREIGN KEY (routeId) REFERENCES transport_routes(id) ON DELETE CASCADE
+      )
+    ''');
+    if (!seedFromLatestTerm) return;
+
+    final rows = await db.query('student_transport_allocations');
+    if (rows.isEmpty) return;
+    int keyOf(Map<String, dynamic> r) =>
+        termSortKey((r['term'] ?? '').toString(), (r['session'] ?? '').toString());
+    final latest = rows.map(keyOf).reduce((a, b) => a > b ? a : b);
+    final now = DateTime.now().toIso8601String();
+    for (final r in rows.where((r) => keyOf(r) == latest)) {
+      await db.insert(
+        'student_transport',
+        {
+          'studentId': r['studentId'],
+          'routeId': r['routeId'],
+          'startTerm': r['term'],
+          'startSession': r['session'],
+          'createdAt': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getTransportRoutes({bool includeInactive = false}) async {
     final db = await database;
     if (includeInactive) {
@@ -4779,53 +4836,130 @@ class DatabaseHelper {
     return db.delete('transport_routes', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Students on this route (they stay on it every term until removed).
   Future<int> countActiveAllocationsForRoute(int routeId) async {
     final db = await database;
     final rows = await db.rawQuery(
-      'SELECT COUNT(*) AS c FROM student_transport_allocations WHERE routeId = ?',
+      'SELECT COUNT(*) AS c FROM student_transport st '
+      'JOIN students s ON s.id = st.studentId WHERE st.routeId = ?',
       [routeId],
     );
     return (rows.first['c'] as num?)?.toInt() ?? 0;
   }
 
+  /// A student's route. A student stays on a route every term until they
+  /// are removed. Besides the route details it returns:
+  /// - fare: the student's own fare (customFare) or else the route's fare
+  /// - fareCharged: what the [term]/[session] bill charges for transport
+  ///   (the student's fare when that bill has no transport line yet)
+  /// - chargedOnBill: whether that bill has a transport line
+  /// - appliesThisTerm: whether the route covers that term
+  /// - transportFeeItemId: the "Transportation" fee item (null if none yet)
+  /// When the student is not on a route, an older term can still show the
+  /// route they were charged for then (standing = false).
   Future<Map<String, dynamic>?> getStudentTransportAllocation(int studentId, String term, String session) async {
     final db = await database;
+    final feeItemId = await _findTransportFeeItemId(db);
+    final charged = await _transportChargedOn(db, studentId, term, session, feeItemId);
+
     final rows = await db.rawQuery('''
-      SELECT sta.*, tr.name AS routeName, tr.description AS routeDescription, tr.fare AS routeFare
-      FROM student_transport_allocations sta
-      JOIN transport_routes tr ON sta.routeId = tr.id
-      WHERE sta.studentId = ? AND sta.term = ? AND sta.session = ?
+      SELECT st.*, tr.name AS routeName, tr.description AS routeDescription,
+             tr.fare AS routeFare, tr.isActive AS routeActive
+      FROM student_transport st
+      JOIN transport_routes tr ON st.routeId = tr.id
+      WHERE st.studentId = ?
       LIMIT 1
-    ''', [studentId, term, session]);
-    return rows.isNotEmpty ? rows.first : null;
+    ''', [studentId]);
+
+    if (rows.isEmpty) {
+      final old = await db.rawQuery('''
+        SELECT sta.*, tr.name AS routeName, tr.description AS routeDescription, tr.fare AS routeFare
+        FROM student_transport_allocations sta
+        JOIN transport_routes tr ON sta.routeId = tr.id
+        WHERE sta.studentId = ? AND sta.term = ? AND sta.session = ?
+        LIMIT 1
+      ''', [studentId, term, session]);
+      if (old.isEmpty) return null;
+      final r = old.first;
+      return {
+        ...r,
+        'fare': r['fareCharged'],
+        'fareCharged': charged ?? r['fareCharged'],
+        'chargedOnBill': charged != null,
+        'appliesThisTerm': false,
+        'standing': false,
+        'transportFeeItemId': feeItemId,
+      };
+    }
+
+    final r = rows.first;
+    final fare = _studentTransportFare(r);
+    final applies = termSortKey(term, session) >=
+        termSortKey(r['startTerm'] as String, r['startSession'] as String);
+    return {
+      ...r,
+      'fare': fare,
+      'fareCharged': charged ?? fare,
+      'chargedOnBill': charged != null,
+      'appliesThisTerm': applies,
+      'standing': true,
+      'transportFeeItemId': feeItemId,
+    };
   }
 
+  /// Every student on a route, with what the [term]/[session] bill charges
+  /// them for transport (fareCharged; their fare when there's no bill line).
   Future<List<Map<String, dynamic>>> getRouteAllocationsWithDetails(String term, String session) async {
     final db = await database;
-    return db.rawQuery('''
-      SELECT sta.id, sta.studentId, sta.routeId, sta.billId, sta.fareCharged, sta.term, sta.session,
+    final feeItemId = await _findTransportFeeItemId(db) ?? -1;
+    final rows = await db.rawQuery('''
+      SELECT st.id, st.studentId, st.routeId, st.customFare, st.startTerm, st.startSession,
              s.surname, s.firstName, s.admissionNo,
              c.name AS className, a.name AS armName,
-             tr.name AS routeName, tr.fare AS routeFare
-      FROM student_transport_allocations sta
-      JOIN students s ON sta.studentId = s.id
-      JOIN transport_routes tr ON sta.routeId = tr.id
+             tr.name AS routeName, tr.fare AS routeFare, tr.isActive AS routeActive,
+             (SELECT SUM(sfb.amount) FROM student_fee_breakdown sfb
+               WHERE sfb.feeItemId = ? AND sfb.grantEnrolmentId IS NULL
+                 AND sfb.billId = (SELECT sb.id FROM student_bills sb
+                                    WHERE sb.studentId = st.studentId AND sb.term = ? AND sb.session = ?
+                                    ORDER BY sb.id DESC LIMIT 1)) AS chargedThisTerm
+      FROM student_transport st
+      JOIN students s ON st.studentId = s.id
+      JOIN transport_routes tr ON st.routeId = tr.id
       LEFT JOIN classes c ON s.classId = c.id
       LEFT JOIN arms a ON s.armId = a.id
-      WHERE sta.term = ? AND sta.session = ? AND s.isActive = 1
+      WHERE s.isActive = 1
       ORDER BY tr.name ASC, s.surname ASC, s.firstName ASC
-    ''', [term, session]);
+    ''', [feeItemId, term, session]);
+    return rows.map((r) {
+      final fare = _studentTransportFare(r);
+      return {
+        ...r,
+        'fare': fare,
+        'fareCharged': (r['chargedThisTerm'] as num?)?.toDouble() ?? fare,
+        'term': term,
+        'session': session,
+      };
+    }).toList();
   }
 
-  /// Finds the shared "Transportation" fee item, creating it if it doesn't exist yet.
-  Future<int> _getOrCreateTransportFeeItemId(DatabaseExecutor txn) async {
-    final existing = await txn.query(
+  static double _studentTransportFare(Map<String, dynamic> row) =>
+      ((row['customFare'] ?? row['routeFare'] ?? 0) as num).toDouble();
+
+  Future<int?> _findTransportFeeItemId(DatabaseExecutor ex) async {
+    final rows = await ex.query(
       'fee_items',
+      columns: ['id'],
       where: 'name = ?',
       whereArgs: [_kTransportFeeItemName],
       limit: 1,
     );
-    if (existing.isNotEmpty) return existing.first['id'] as int;
+    return rows.isEmpty ? null : rows.first['id'] as int;
+  }
+
+  /// Finds the shared "Transportation" fee item, creating it if it doesn't exist yet.
+  Future<int> _getOrCreateTransportFeeItemId(DatabaseExecutor txn) async {
+    final existing = await _findTransportFeeItemId(txn);
+    if (existing != null) return existing;
     return txn.insert('fee_items', {
       'name': _kTransportFeeItemName,
       'defaultAmount': 0,
@@ -4833,117 +4967,266 @@ class DatabaseHelper {
     });
   }
 
-  /// Allocates a student to a route for the given term/session, adding the
-  /// route's fare as a line item on the student's existing bill. Throws a
-  /// [StateError] if the student has no bill for that term/session yet.
+  /// What the student's [term]/[session] bill charges for transport, or
+  /// null when there's no bill or no transport line on it.
+  Future<double?> _transportChargedOn(
+      DatabaseExecutor ex, int studentId, String term, String session, int? feeItemId) async {
+    if (feeItemId == null) return null;
+    final rows = await ex.rawQuery('''
+      SELECT COUNT(*) AS c, COALESCE(SUM(sfb.amount), 0) AS t
+      FROM student_fee_breakdown sfb
+      WHERE sfb.feeItemId = ? AND sfb.grantEnrolmentId IS NULL
+        AND sfb.billId = (SELECT id FROM student_bills
+                           WHERE studentId = ? AND term = ? AND session = ?
+                           ORDER BY id DESC LIMIT 1)
+    ''', [feeItemId, studentId, term, session]);
+    if (((rows.first['c'] as num?)?.toInt() ?? 0) == 0) return null;
+    return (rows.first['t'] as num).toDouble();
+  }
+
+  /// The student's bills for [term]/[session] and every later term.
+  Future<List<int>> _billIdsFromTermTxn(DatabaseExecutor ex, int studentId, String term, String session) async {
+    final fromKey = termSortKey(term, session);
+    final bills = await ex.query('student_bills',
+        columns: ['id', 'term', 'session'], where: 'studentId = ?', whereArgs: [studentId]);
+    return bills
+        .where((b) => termSortKey((b['term'] ?? '').toString(), (b['session'] ?? '').toString()) >= fromKey)
+        .map((b) => b['id'] as int)
+        .toList();
+  }
+
+  /// Takes the transport line off a bill, lowering its total by what the
+  /// line actually charged. Returns that amount.
+  Future<double> _dropTransportLineTxn(DatabaseExecutor ex, int billId, int feeItemId) async {
+    final rows = await ex.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS t FROM student_fee_breakdown '
+      'WHERE billId = ? AND feeItemId = ? AND grantEnrolmentId IS NULL',
+      [billId, feeItemId],
+    );
+    final amount = (rows.first['t'] as num).toDouble();
+    await ex.delete('student_fee_breakdown',
+        where: 'billId = ? AND feeItemId = ? AND grantEnrolmentId IS NULL', whereArgs: [billId, feeItemId]);
+    if (amount != 0) {
+      await ex.rawUpdate('UPDATE student_bills SET totalAmount = totalAmount - ? WHERE id = ?', [amount, billId]);
+    }
+    return amount;
+  }
+
+  /// Keeps a bill's Transportation line in step with the student's route.
+  /// Runs whenever a bill is saved, before grants are worked out.
+  /// - On a route that is switched on (from the term they joined it): the
+  ///   bill gets one "Transportation - (route name)" line. An amount already on
+  ///   the bill (edited for that term only) is kept; otherwise it's the
+  ///   student's fare.
+  /// - Otherwise the bill's transport line is left as it is, and a bill for
+  ///   an earlier term that was rebuilt without its recorded charge gets it
+  ///   back.
+  /// The per-term record (student_transport_allocations) follows the bill.
+  Future<void> applyTransportToBillTxn(DatabaseExecutor ex, int billId) async {
+    final bills = await ex.query('student_bills', where: 'id = ?', whereArgs: [billId], limit: 1);
+    if (bills.isEmpty) return;
+    final bill = bills.first;
+    final studentId = bill['studentId'] as int?;
+    final term = (bill['term'] ?? '').toString();
+    final session = (bill['session'] ?? '').toString();
+    if (studentId == null || term.isEmpty || session.isEmpty) return;
+
+    final standingRows = await ex.rawQuery('''
+      SELECT st.*, tr.name AS routeName, tr.fare AS routeFare, tr.isActive AS routeActive
+      FROM student_transport st
+      JOIN transport_routes tr ON tr.id = st.routeId
+      WHERE st.studentId = ?
+      LIMIT 1
+    ''', [studentId]);
+    final recordRows = await ex.rawQuery('''
+      SELECT sta.*, tr.name AS routeName
+      FROM student_transport_allocations sta
+      LEFT JOIN transport_routes tr ON tr.id = sta.routeId
+      WHERE sta.studentId = ? AND sta.term = ? AND sta.session = ?
+      LIMIT 1
+    ''', [studentId, term, session]);
+    if (standingRows.isEmpty && recordRows.isEmpty) return;
+
+    final standing = standingRows.isEmpty ? null : standingRows.first;
+    final record = recordRows.isEmpty ? null : recordRows.first;
+    final feeItemId = await _getOrCreateTransportFeeItemId(ex);
+    final lines = await ex.query('student_fee_breakdown',
+        where: 'billId = ? AND feeItemId = ? AND grantEnrolmentId IS NULL',
+        whereArgs: [billId, feeItemId],
+        orderBy: 'id ASC');
+    final onBill = lines.fold<double>(0, (t, l) => t + ((l['amount'] as num?)?.toDouble() ?? 0));
+
+    final covers = standing != null &&
+        termSortKey(term, session) >=
+            termSortKey(standing['startTerm'] as String, standing['startSession'] as String);
+
+    // The transport line the bill should end up with (amount null = none).
+    Map<String, dynamic>? source;
+    double? amount;
+    if (covers && standing['routeActive'] == 1) {
+      source = standing;
+      amount = lines.isNotEmpty ? onBill : _studentTransportFare(standing);
+    } else if (lines.isNotEmpty) {
+      source = covers ? standing : record;
+      amount = onBill;
+    } else if (!covers && record != null) {
+      source = record;
+      amount = (record['fareCharged'] as num?)?.toDouble() ?? 0;
+    }
+
+    if (amount == null) {
+      if (record != null) {
+        await ex.delete('student_transport_allocations', where: 'id = ?', whereArgs: [record['id']]);
+      }
+      return;
+    }
+
+    final routeName = (source?['routeName'] ?? '').toString();
+    final label = routeName.isEmpty ? _kTransportFeeItemName : '$_kTransportFeeItemName - $routeName';
+    if (lines.isEmpty) {
+      await ex.insert('student_fee_breakdown', {
+        'billId': billId,
+        'feeItemId': feeItemId,
+        'amount': amount,
+        'label': label,
+      });
+      await ex.rawUpdate('UPDATE student_bills SET totalAmount = totalAmount + ? WHERE id = ?', [amount, billId]);
+    } else {
+      // One line, named after the route (the total stays the same).
+      for (final extra in lines.skip(1)) {
+        await ex.delete('student_fee_breakdown', where: 'id = ?', whereArgs: [extra['id']]);
+      }
+      await ex.update('student_fee_breakdown', {'amount': amount, 'label': label},
+          where: 'id = ?', whereArgs: [lines.first['id']]);
+    }
+
+    final routeId = source?['routeId'] as int?;
+    if (record != null) {
+      await ex.update(
+        'student_transport_allocations',
+        {if (routeId != null) 'routeId': routeId, 'billId': billId, 'fareCharged': amount},
+        where: 'id = ?',
+        whereArgs: [record['id']],
+      );
+    } else if (routeId != null) {
+      await ex.insert('student_transport_allocations', {
+        'studentId': studentId,
+        'routeId': routeId,
+        'billId': billId,
+        'fareCharged': amount,
+        'term': term,
+        'session': session,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    }
+  }
+
+  /// Puts a student on a route from [term]/[session] onwards. They stay on
+  /// it every term until removed: each bill for this term and later terms
+  /// gets a "Transportation - (route name)" line. [fare] is the student's own
+  /// fare (null = the route's fare). The student doesn't need a bill yet;
+  /// the fare is added when their bill is generated.
+  /// Returns how many existing bills now carry the fare.
   Future<int> allocateStudentToRoute({
     required int studentId,
     required int routeId,
     required String term,
     required String session,
+    double? fare,
   }) async {
     final db = await database;
 
     final route = await getTransportRouteById(routeId);
-    if (route == null || route['isActive'] != 1) {
+    if (route == null) {
       throw StateError('Selected route is not available.');
     }
-    final fare = (route['fare'] as num).toDouble();
-
-    final bill = await getBillForStudent(studentId, term, session);
-    if (bill == null) {
-      throw StateError(
-        'No bill found for this student in $term, $session. Generate their bill first.',
-      );
+    if (route['isActive'] != 1) {
+      // A switched-off route can only keep the students already on it.
+      final current = await db.query('student_transport',
+          where: 'studentId = ? AND routeId = ?', whereArgs: [studentId, routeId], limit: 1);
+      if (current.isEmpty) throw StateError('Selected route is switched off.');
     }
-    final billId = bill['id'] as int;
+    if (fare != null && fare < 0) {
+      throw StateError('The fare cannot be less than 0.');
+    }
 
     return db.transaction((txn) async {
       final feeItemId = await _getOrCreateTransportFeeItemId(txn);
+      final now = DateTime.now().toIso8601String();
 
-      // If already allocated for this term/session, reverse the previous charge first.
-      final existingAlloc = await txn.query(
-        'student_transport_allocations',
-        where: 'studentId = ? AND term = ? AND session = ?',
-        whereArgs: [studentId, term, session],
-        limit: 1,
-      );
-      if (existingAlloc.isNotEmpty) {
-        final prev = existingAlloc.first;
-        final prevBillId = prev['billId'] as int;
-        final prevFare = (prev['fareCharged'] as num).toDouble();
-        await txn.delete(
-          'student_fee_breakdown',
-          where: 'billId = ? AND feeItemId = ?',
-          whereArgs: [prevBillId, feeItemId],
-        );
-        await txn.rawUpdate(
-          'UPDATE student_bills SET totalAmount = totalAmount - ? WHERE id = ?',
-          [prevFare, prevBillId],
-        );
-        await txn.delete('student_transport_allocations', where: 'id = ?', whereArgs: [prev['id']]);
+      final existingRows = await txn.query('student_transport',
+          where: 'studentId = ?', whereArgs: [studentId], limit: 1);
+      final existing = existingRows.isEmpty ? null : existingRows.first;
+      final sameRoute = existing != null && existing['routeId'] == routeId;
+      final oldFare = (existing?['customFare'] as num?)?.toDouble();
+      final changed = !sameRoute || oldFare != fare;
+
+      // A fare change on the same route keeps the term they joined it.
+      var startTerm = term;
+      var startSession = session;
+      if (existing != null &&
+          sameRoute &&
+          termSortKey(existing['startTerm'] as String, existing['startSession'] as String) <
+              termSortKey(term, session)) {
+        startTerm = existing['startTerm'] as String;
+        startSession = existing['startSession'] as String;
       }
 
-      await txn.insert('student_fee_breakdown', {
-        'billId': billId,
-        'feeItemId': feeItemId,
-        'amount': fare,
-        'label': 'Transportation - ${route['name']}',
-      });
-      await txn.rawUpdate(
-        'UPDATE student_bills SET totalAmount = totalAmount + ? WHERE id = ?',
-        [fare, billId],
-      );
-      // A grant may cover transport (or the earlier fare was reversed).
-      await applyGrantsToBillTxn(txn, billId);
-      if (existingAlloc.isNotEmpty) {
-        final prevBillId = existingAlloc.first['billId'] as int;
-        if (prevBillId != billId) await applyGrantsToBillTxn(txn, prevBillId);
-      }
-
-      return txn.insert('student_transport_allocations', {
+      final data = {
         'studentId': studentId,
         'routeId': routeId,
-        'billId': billId,
-        'fareCharged': fare,
-        'term': term,
-        'session': session,
-        'createdAt': DateTime.now().toIso8601String(),
-      });
+        'customFare': fare,
+        'startTerm': startTerm,
+        'startSession': startSession,
+        'updatedAt': now,
+      };
+      if (existing == null) {
+        await txn.insert('student_transport', {...data, 'createdAt': now});
+      } else {
+        await txn.update('student_transport', data, where: 'id = ?', whereArgs: [existing['id']]);
+      }
+
+      var updated = 0;
+      for (final billId in await _billIdsFromTermTxn(txn, studentId, term, session)) {
+        // A new route or fare replaces what this term's bills charge.
+        if (changed) await _dropTransportLineTxn(txn, billId, feeItemId);
+        await applyTransportToBillTxn(txn, billId);
+        await applyGrantsToBillTxn(txn, billId);
+        updated++;
+      }
+      return updated;
     });
   }
 
-  /// Removes a student's route allocation for the given term/session,
-  /// removing the "Transportation" line from their bill and deducting the
-  /// charged fare from the bill total. No-op if no allocation exists.
+  /// Takes a student off their route from [term]/[session] onwards: the
+  /// transport line comes off that term's bill and any later bill, lowering
+  /// each total by what the bill actually charged. Earlier terms keep their
+  /// charge. Returns how many bills changed.
   Future<int> removeStudentFromRoute(int studentId, String term, String session) async {
     final db = await database;
 
-    final allocRows = await db.query(
-      'student_transport_allocations',
-      where: 'studentId = ? AND term = ? AND session = ?',
-      whereArgs: [studentId, term, session],
-      limit: 1,
-    );
-    if (allocRows.isEmpty) return 0;
-    final alloc = allocRows.first;
-    final billId = alloc['billId'] as int;
-    final fareCharged = (alloc['fareCharged'] as num).toDouble();
-
     return db.transaction((txn) async {
-      final feeItemId = await _getOrCreateTransportFeeItemId(txn);
-      await txn.delete(
-        'student_fee_breakdown',
-        where: 'billId = ? AND feeItemId = ?',
-        whereArgs: [billId, feeItemId],
-      );
-      // Drop any grant on the removed fare before deducting it.
-      await applyGrantsToBillTxn(txn, billId);
-      await txn.rawUpdate(
-        'UPDATE student_bills SET totalAmount = MAX(totalAmount - ?, previousBalance) WHERE id = ?',
-        [fareCharged, billId],
-      );
-      return txn.delete('student_transport_allocations', where: 'id = ?', whereArgs: [alloc['id']]);
+      await txn.delete('student_transport', where: 'studentId = ?', whereArgs: [studentId]);
+      final feeItemId = await _findTransportFeeItemId(txn);
+
+      var changed = 0;
+      for (final billId in await _billIdsFromTermTxn(txn, studentId, term, session)) {
+        final dropped = feeItemId == null ? 0.0 : await _dropTransportLineTxn(txn, billId, feeItemId);
+        await txn.delete('student_transport_allocations', where: 'billId = ?', whereArgs: [billId]);
+        // Drop any grant on the removed fare.
+        await applyGrantsToBillTxn(txn, billId);
+        if (dropped != 0) changed++;
+      }
+      // Records for this term and later without a bill.
+      final fromKey = termSortKey(term, session);
+      final records = await txn.query('student_transport_allocations',
+          where: 'studentId = ?', whereArgs: [studentId]);
+      for (final r in records) {
+        if (termSortKey(r['term'] as String, r['session'] as String) >= fromKey) {
+          await txn.delete('student_transport_allocations', where: 'id = ?', whereArgs: [r['id']]);
+        }
+      }
+      return changed;
     });
   }
 

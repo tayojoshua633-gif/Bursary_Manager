@@ -50,6 +50,20 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
   // Grants & Scholarships "Less: ..." lines on the saved bill (read-only;
   // recalculated by the database whenever the bill is saved).
   List<Map<String, dynamic>> _grantLines = [];
+
+  /// The student's transport route for the selected term (null = none).
+  Map<String, dynamic>? _transport;
+
+  /// On a switched-on route that covers the selected term: the bill must
+  /// carry the Transportation line.
+  bool get _onRouteThisTerm =>
+      _transport?['standing'] == true &&
+      _transport?['appliesThisTerm'] == true &&
+      _transport?['routeActive'] == 1 &&
+      _transport?['transportFeeItemId'] != null;
+
+  bool _isTransportLine(_FeeLine line) =>
+      _transport != null && line.feeItemId == _transport!['transportFeeItemId'];
   double get _grantTotal => _grantLines.fold(
       0.0, (sum, g) => sum + ((g['amount'] as num?)?.toDouble() ?? 0));
   bool _zeroBillMode = false;
@@ -133,6 +147,8 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
         session: _session,
       );
 
+      _transport = await _db.getStudentTransportAllocation(widget.studentId, _term, _session);
+
       final oldBill = await _db.getBillForStudent(
         widget.studentId,
         _term,
@@ -163,9 +179,14 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
             .where((b) => b['grantEnrolmentId'] == null)
             .map<_FeeLine>((b) {
               // PRIORITY: Use fee_items.name first, fallback to saved label, then "Fee"
-              final feeName = b['feeItemName']?.toString() ??
+              var feeName = b['feeItemName']?.toString() ??
                              b['savedLabel']?.toString() ??
                              "Fee";
+              // Transport keeps its route name ("Transportation - Route A").
+              final savedLabel = b['savedLabel']?.toString() ?? '';
+              if (feeName == 'Transportation' && savedLabel.startsWith('Transportation')) {
+                feeName = savedLabel;
+              }
 
               return _FeeLine(
                 feeItemId: b['feeItemId'] as int,
@@ -246,6 +267,22 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
   Future<void> _loadFreshFeeLines() async {
     _lines.clear();
     _usingClassDefaults = false;
+    await _loadClassOrDefaultLines();
+
+    // A student on a route gets their transport fare on every bill.
+    if (_onRouteThisTerm) {
+      final feeItemId = _transport!['transportFeeItemId'] as int;
+      _lines.removeWhere((l) => l.feeItemId == feeItemId);
+      _lines.add(_FeeLine(
+        feeItemId: feeItemId,
+        label: 'Transportation - ${_transport!['routeName']}',
+        amount: (_transport!['fare'] as num?)?.toDouble() ?? 0,
+        isDefault: true,
+      ));
+    }
+  }
+
+  Future<void> _loadClassOrDefaultLines() async {
 
     final classLines = await _fetchClassFeeLines();
 
@@ -630,6 +667,19 @@ class _BillGenerateScreenState extends State<BillGenerateScreen> {
   }
 
   void _removeFeeItem(_FeeLine line) {
+    if (_onRouteThisTerm && _isTransportLine(line)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${_student?['firstName'] ?? 'This student'} is on the "${_transport!['routeName']}" route. '
+            'To stop the fare, remove them on the Transportation page. '
+            'To waive it for this term only, set the amount to 0.',
+          ),
+          duration: const Duration(seconds: 6),
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

@@ -1994,12 +1994,14 @@ class RemoteDataSource implements DataRepository {
     required int routeId,
     required String term,
     required String session,
+    double? fare,
   }) async {
     final response = await _request('POST', '/api/transport/allocations', body: {
       'studentId': studentId,
       'routeId': routeId,
       'term': term,
       'session': session,
+      'fare': fare,
     });
     return response['id'];
   }

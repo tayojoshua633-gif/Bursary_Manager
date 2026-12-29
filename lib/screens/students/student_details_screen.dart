@@ -964,10 +964,16 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> with RouteA
                       ),
                       const Divider(),
                       info("Route:", _transportAllocation!['routeName'] ?? 'Not Assigned', ds),
+                      if (_transportAllocation!['standing'] == true)
+                        info(
+                          "On Route Since:",
+                          '${_transportAllocation!['startTerm']} ${_transportAllocation!['startSession']}',
+                          ds,
+                        ),
                       if ((_transportAllocation!['routeDescription'] ?? '').toString().isNotEmpty)
                         info("Description:", _transportAllocation!['routeDescription'], ds),
                       info(
-                        "Fare Charged:",
+                        "This Term's Fare:",
                         '₦${NumberFormat('#,##0.00').format((_transportAllocation!['fareCharged'] as num?)?.toDouble() ?? 0)}',
                         ds,
                       ),

@@ -849,6 +849,7 @@ abstract class DataRepository {
     required int routeId,
     required String term,
     required String session,
+    double? fare,
   });
 
   Future<int> removeStudentFromRoute(int studentId, String term, String session);
