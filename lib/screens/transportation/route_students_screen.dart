@@ -36,8 +36,12 @@ class _RouteStudentsScreenState extends State<RouteStudentsScreen> {
 
     _term = await _db.getActiveTerm();
     _session = (await _db.getActiveSession())?['sessionName'] ?? '';
-    _routes = await _db.getTransportRoutes();
     _allocations = await _db.getRouteAllocationsWithDetails(_term, _session);
+    final inUse = _allocations.map((a) => a['routeId']).toSet();
+    // Switched-on routes, plus switched-off ones that still have students.
+    _routes = (await _db.getTransportRoutes(includeInactive: true))
+        .where((r) => r['isActive'] == 1 || inUse.contains(r['id']))
+        .toList();
 
     final activeStudents = await _db.getActiveStudents();
     _parentPhoneByStudentId = {
@@ -131,7 +135,11 @@ class _RouteStudentsScreenState extends State<RouteStudentsScreen> {
             unselectedLabelColor: Colors.white70,
             tabs: [
               const Tab(text: 'All Students'),
-              ..._routes.map((r) => Tab(text: r['name'] ?? '')),
+              ..._routes.map((r) => Tab(
+                    text: '${r['name'] ?? ''} '
+                        '(${_allocations.where((a) => a['routeId'] == r['id']).length})'
+                        '${r['isActive'] == 1 ? '' : ' · off'}',
+                  )),
             ],
           ),
         ),

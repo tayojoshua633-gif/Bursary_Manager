@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/database_helper_wrapper.dart';
 import '../../utils/display_settings_helper.dart';
@@ -18,6 +19,7 @@ class TransportStudentSelectScreen extends StatefulWidget {
 class _TransportStudentSelectScreenState extends State<TransportStudentSelectScreen> {
   final DatabaseHelperWrapper _db = DatabaseHelperWrapper();
   final TextEditingController _searchCtrl = TextEditingController();
+  final _currency = NumberFormat.currency(locale: 'en_NG', symbol: '₦');
 
   bool _loading = true;
   String _term = '';
@@ -154,7 +156,7 @@ class _TransportStudentSelectScreenState extends State<TransportStudentSelectScr
             Text("$cls - $arm", style: TextStyle(fontSize: ds.subtitleFontSize, color: Colors.grey.shade600)),
             if (allocation != null)
               Text(
-                "Route: ${allocation['routeName']}",
+                "Route: ${allocation['routeName']} · ${_currency.format(allocation['fareCharged'] ?? 0)}",
                 style: TextStyle(fontSize: ds.subtitleFontSize, color: Colors.teal.shade700, fontWeight: FontWeight.w500),
               ),
           ],
