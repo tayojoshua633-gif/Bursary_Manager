@@ -3,7 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../data/database_helper_wrapper.dart';
+import '../../models/student.dart';
+import '../../navigation/sidebar_scaffold.dart';
 import '../../utils/display_settings_helper.dart';
+import '../students/student_details_screen.dart';
 
 class LastTermDebtorsScreen extends StatefulWidget {
   const LastTermDebtorsScreen({super.key});
@@ -92,6 +95,24 @@ class _LastTermDebtorsScreenState extends State<LastTermDebtorsScreen> {
         SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
       );
     }
+  }
+
+  /// Opens the student's details from a row, then refreshes the list so
+  /// any payment made there shows on return.
+  Future<void> _openStudent(int? studentId) async {
+    if (studentId == null) return;
+    final studentMap = await _db.getStudentById(studentId);
+    if (studentMap == null || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SidebarScaffold.inherit(
+          context,
+          StudentDetailsScreen(student: Student.fromMap(studentMap)),
+        ),
+      ),
+    );
+    if (mounted && _generated) _generate();
   }
 
   List<Map<String, dynamic>> get _filtered {
@@ -522,6 +543,7 @@ class _LastTermDebtorsScreenState extends State<LastTermDebtorsScreen> {
                   headingRowColor:
                       WidgetStateProperty.all(Colors.grey[100]),
                   columnSpacing: 20,
+                  showCheckboxColumn: false,
                   columns: const [
                     DataColumn(
                         label: Text('S/N',
@@ -573,6 +595,8 @@ class _LastTermDebtorsScreenState extends State<LastTermDebtorsScreen> {
                         : className;
 
                     return DataRow(
+                      onSelectChanged: (_) =>
+                          _openStudent(s['studentId'] as int?),
                       cells: [
                         DataCell(Text('${i + 1}')),
                         DataCell(Text(s['admissionNo'] ?? '')),

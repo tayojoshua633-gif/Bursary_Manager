@@ -3,6 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../data/database_helper_wrapper.dart';
+import '../../models/student.dart';
+import '../../navigation/sidebar_scaffold.dart';
+import '../students/student_details_screen.dart';
 import '../../utils/display_settings_helper.dart';
 import '../../utils/debtors_pdf_generator.dart';
 import '../../utils/debtors_excel_generator.dart';
@@ -142,6 +145,24 @@ class _DebtorsListScreenState extends State<DebtorsListScreen> {
         SnackBar(content: Text('Error: $e')),
       );
     }
+  }
+
+  /// Opens the student's details from a row, then refreshes the list so
+  /// any payment made there shows on return.
+  Future<void> _openStudent(int? studentId) async {
+    if (studentId == null) return;
+    final studentMap = await _db.getStudentById(studentId);
+    if (studentMap == null || !mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SidebarScaffold.inherit(
+          context,
+          StudentDetailsScreen(student: Student.fromMap(studentMap)),
+        ),
+      ),
+    );
+    if (mounted && _debtors.isNotEmpty) _generateDebtorsList();
   }
 
   Future<void> _onClassChanged(int? classId) async {
@@ -860,6 +881,7 @@ class _DebtorsListScreenState extends State<DebtorsListScreen> {
       scrollDirection: Axis.horizontal,
       child: DataTable(
         headingRowColor: WidgetStateProperty.all(Colors.grey[200]),
+        showCheckboxColumn: false,
         columns: const [
           DataColumn(label: Text('S/N', style: TextStyle(fontWeight: FontWeight.bold))),
           DataColumn(label: Text('Student Name', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -879,6 +901,7 @@ class _DebtorsListScreenState extends State<DebtorsListScreen> {
           final percentPaid = (debtor['percentPaid'] as num).toDouble();
 
           return DataRow(
+            onSelectChanged: (_) => _openStudent(debtor['studentId'] as int?),
             cells: [
               DataCell(Text('${index + 1}')),
               DataCell(

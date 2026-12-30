@@ -1,10 +1,13 @@
 // lib/screens/staff/staff_view/staff_table_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../db/database_helper.dart';
 import '../../../models/staff.dart';
 import '../../../utils/staff_listing_pdf_generator.dart';
 import '../../../utils/pdf_export_helper.dart';
+import '../../../navigation/sidebar_scaffold.dart';
+import 'staff_details_screen.dart';
 
 class StaffTableScreen extends StatefulWidget {
   const StaffTableScreen({super.key});
@@ -28,6 +31,29 @@ class _StaffTableScreenState extends State<StaffTableScreen> {
   void initState() {
     super.initState();
     _loadStaff();
+  }
+
+  /// Opens the staff member's details, then reloads the table so any edit
+  /// made there shows on return.
+  Future<void> _openStaff(Staff staff) async {
+    if (staff.id == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final currentUser = <String, dynamic>{
+      'id': prefs.getInt('userId') ?? 0,
+      'userType': prefs.getString('userType') ?? 'bursar',
+      'username': prefs.getString('username') ?? 'User',
+    };
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SidebarScaffold.inherit(
+          context,
+          StaffDetailsScreen(staffId: staff.id!, currentUser: currentUser),
+        ),
+      ),
+    );
+    if (mounted) _loadStaff();
   }
 
   Future<void> _loadStaff() async {
@@ -221,6 +247,7 @@ class _StaffTableScreenState extends State<StaffTableScreen> {
                             child: DataTable(
                               sortColumnIndex: _getSortColumnIndex(),
                               sortAscending: _sortAscending,
+                              showCheckboxColumn: false,
                               headingRowColor: WidgetStateProperty.all(
                                 Colors.blueGrey.withValues(alpha: 0.1),
                               ),
@@ -257,6 +284,7 @@ class _StaffTableScreenState extends State<StaffTableScreen> {
                                 final index = entry.key;
                                 final staff = entry.value;
                                 return DataRow(
+                                  onSelectChanged: (_) => _openStaff(staff),
                                   cells: [
                                     DataCell(Text('${index + 1}')),
                                     DataCell(Text(staff.staffId)),
